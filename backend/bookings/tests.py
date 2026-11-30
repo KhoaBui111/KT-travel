@@ -1,5 +1,7 @@
 from datetime import date, timedelta
+from urllib.parse import parse_qsl, urlparse
 
+from django.test import override_settings
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -8,7 +10,8 @@ from accounts.models import TaiKhoan
 from accounts.token import tao_token
 from tours.models import LichKhoiHanh, Tour
 
-from .models import DonDatTour, NhomTuoi
+from . import vnpay
+from .models import DonDatTour, NhomTuoi, ThanhToan
 
 
 def dang_nhap(email, vai_tro="KHACH_HANG"):
@@ -201,3 +204,85 @@ class HuyDonAPITest(DatTourBase):
         don = DonDatTour.objects.get(pk=ma_don)
         self.assertEqual(don.trang_thai, "DA_HUY")
         self.assertIn("Quá hạn", don.ly_do_huy)
+
+
+@override_settings(VNPAY_TMN_CODE="TESTCODE", VNPAY_HASH_SECRET="khoa-bi-mat-chi-de-test")
+class VNPayAPITest(DatTourBase):
+    """Giả lập VNPay: tự ký tham số trả về bằng cùng khoá test."""
+
+    def setUp(self):
+        super().setUp()
+        r = self.client.post(self.url, self.du_lieu(30), format="json", **self.auth)
+        self.don_id = r.data["id"]
+
+    def tao_url(self):
+        r = self.client.post(f"{self.url}{self.don_id}/vnpay/", format="json",
+                             HTTP_ORIGIN="http://localhost:3000", **self.auth)
+        self.assertEqual(r.status_code, status.HTTP_200_OK, r.data)
+        return dict(parse_qsl(urlparse(r.data["payment_url"]).query))
+
+    def vnpay_tra_ve(self, gui_di, ma="00", so_tien=None):
+        p = {
+            "vnp_TmnCode": "TESTCODE",
+            "vnp_TxnRef": gui_di["vnp_TxnRef"],
+            "vnp_Amount": so_tien or gui_di["vnp_Amount"],
+            "vnp_ResponseCode": ma,
+            "vnp_TransactionStatus": ma,
+            "vnp_TransactionNo": "14000001",
+            "vnp_BankCode": "NCB",
+            "vnp_OrderInfo": gui_di["vnp_OrderInfo"],
+            "vnp_PayDate": "20261130120000",
+        }
+        p["vnp_SecureHash"] = vnpay.ky(p)
+        return p
+
+    def test_url_thanh_toan_dung_chu_ky_so_tien_va_return_url(self):
+        p = self.tao_url()
+        self.assertEqual(p["vnp_Amount"], "200000000")  # 2.000.000đ x 100
+        self.assertEqual(p["vnp_ReturnUrl"], "http://localhost:3000/payment/vnpay-return")
+        self.assertTrue(vnpay.kiem_tra_chu_ky(p))
+        self.assertEqual(ThanhToan.objects.get().trang_thai, "DANG_XU_LY")
+
+    def test_thanh_toan_thanh_cong_xac_nhan_don_va_goi_lai_khong_sao(self):
+        ket_qua = self.vnpay_tra_ve(self.tao_url())
+        r = self.client.get("/api/bookings/vnpay/ipn/", ket_qua)
+        self.assertEqual(r.data["RspCode"], "00")
+        self.assertEqual(DonDatTour.objects.get(pk=self.don_id).trang_thai, "DA_XAC_NHAN")
+        # trình duyệt quay về sau IPN -> vẫn báo thành công, IPN gọi lại -> "02"
+        r = self.client.get("/api/bookings/vnpay/return/", ket_qua)
+        self.assertTrue(r.data["thanh_cong"])
+        self.assertEqual(self.client.get("/api/bookings/vnpay/ipn/", ket_qua).data["RspCode"], "02")
+
+    def test_khach_huy_giao_dich_don_van_cho_thanh_toan(self):
+        ket_qua = self.vnpay_tra_ve(self.tao_url(), ma="24")
+        r = self.client.get("/api/bookings/vnpay/return/", ket_qua)
+        self.assertFalse(r.data["thanh_cong"])
+        self.assertEqual(r.data["thong_bao"], "Bạn đã huỷ giao dịch.")
+        self.assertEqual(DonDatTour.objects.get(pk=self.don_id).trang_thai, "CHO_THANH_TOAN")
+        self.assertEqual(ThanhToan.objects.get().trang_thai, "THAT_BAI")
+        self.tao_url()  # còn hạn giữ chỗ -> thanh toán lại được
+
+    def test_sua_so_tien_hoac_sai_chu_ky_bi_tu_choi(self):
+        gui_di = self.tao_url()
+        gia_mao = self.vnpay_tra_ve(gui_di)
+        gia_mao["vnp_Amount"] = "100"  # sửa số tiền nhưng giữ chữ ký cũ
+        ipn = "/api/bookings/vnpay/ipn/"
+        self.assertEqual(self.client.get(ipn, gia_mao).data["RspCode"], "97")
+        sai_tien = self.vnpay_tra_ve(gui_di, so_tien="100")  # chữ ký đúng nhưng sai số tiền
+        self.assertEqual(self.client.get(ipn, sai_tien).data["RspCode"], "04")
+        self.assertEqual(DonDatTour.objects.get(pk=self.don_id).trang_thai, "CHO_THANH_TOAN")
+
+    def test_khong_thanh_toan_don_nguoi_khac_hoac_don_da_huy(self):
+        _, auth2 = dang_nhap("khac@kt.vn")
+        r = self.client.post(f"{self.url}{self.don_id}/vnpay/", format="json", **auth2)
+        self.assertEqual(r.status_code, status.HTTP_404_NOT_FOUND)
+        huy = f"{self.url}{self.don_id}/cancel/"
+        self.client.post(huy, {"ly_do": "x"}, format="json", **self.auth)
+        r = self.client.post(f"{self.url}{self.don_id}/vnpay/", format="json", **self.auth)
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+
+    @override_settings(VNPAY_HASH_SECRET="")
+    def test_chua_cau_hinh_khoa_bao_loi_ro_rang(self):
+        r = self.client.post(f"{self.url}{self.don_id}/vnpay/", format="json", **self.auth)
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("chưa cấu hình VNPay", r.data["detail"])

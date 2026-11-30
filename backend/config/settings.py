@@ -170,3 +170,17 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 25 * 1024 * 1024  # 25 MB
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+
+# ---------------------------------------------------------------------------
+# VNPay sandbox. Khoá THẬT chỉ đặt trong biến môi trường (Render / backend/.env),
+# KHÔNG BAO GIỜ ghi vào code hay đẩy lên GitHub.
+VNPAY_TMN_CODE = os.environ.get("VNPAY_TMN_CODE", "")
+VNPAY_HASH_SECRET = os.environ.get("VNPAY_HASH_SECRET", "")
+VNPAY_PAYMENT_URL = os.environ.get(
+    "VNPAY_PAYMENT_URL", "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"
+)
+# Trang React nhận kết quả (dùng khi không đoán được từ header Origin)
+VNPAY_RETURN_URL = os.environ.get(
+    "VNPAY_RETURN_URL", "https://kt-travel.vercel.app/payment/vnpay-return"
+)

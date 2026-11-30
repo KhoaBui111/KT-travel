@@ -7,6 +7,7 @@ import {
   getBooking,
   previewCancel,
   cancelBooking,
+  startVnpayPayment,
   TRANG_THAI_DON,
   PHUONG_THUC_TT
 } from '../../services/bookingService';
@@ -17,6 +18,7 @@ import './TransactionDetailPage.css';
  * - GET  /api/bookings/<id>/          : thông tin đơn + hành khách
  * - GET  /api/bookings/<id>/cancel/   : xem trước phí huỷ (theo bảng chinh_sach_huy)
  * - POST /api/bookings/<id>/cancel/   : huỷ đơn, trả lại chỗ
+ * - POST /api/bookings/<id>/vnpay/    : lấy link thanh toán VNPay (đơn VNPay đang chờ thanh toán)
  */
 const ngay = (iso) => (iso ? new Date(iso).toLocaleDateString('vi-VN') : '—');
 const ngayGio = (iso) =>
@@ -54,6 +56,16 @@ const TransactionDetailPage = () => {
     } catch (err) {
       alert(err.message); // vd: "Tour đã khởi hành, không thể huỷ đơn."
     } finally {
+      setCancelling(false);
+    }
+  };
+
+  const handlePay = async () => {
+    setCancelling(true);
+    try {
+      await startVnpayPayment(booking.id); // chuyển sang trang VNPay
+    } catch (err) {
+      alert(err.message);
       setCancelling(false);
     }
   };
@@ -159,6 +171,16 @@ const TransactionDetailPage = () => {
           <Link to="/history" className="txn-back-btn">
             ← Quay lại lịch sử
           </Link>
+          {booking.trang_thai === 'CHO_THANH_TOAN' && booking.phuong_thuc_tt === 'VNPAY' && (
+            <button
+              className="txn-back-btn"
+              style={{ background: '#005BAA', border: 'none', cursor: 'pointer' }}
+              onClick={handlePay}
+              disabled={cancelling}
+            >
+              Thanh toán VNPay
+            </button>
+          )}
           {huyDuoc && (
             <button
               className="txn-back-btn"

@@ -3,14 +3,18 @@ import { useNavigate, useLocation, Navigate } from 'react-router-dom';
 import Header from '../common/Header';
 import Stepper from '../common/Stepper';
 import { formatCurrency } from '../../data/mockData';
-import { buildBookingPayload, createBooking } from '../../services/bookingService';
+import {
+  buildBookingPayload,
+  createBooking,
+  startVnpayPayment
+} from '../../services/bookingService';
 import './PaymentPage.css';
 
 /**
  * PaymentPage - Trang chọn phương thức thanh toán (Bước 3→4)
  * Bấm "Đặt tour" -> POST /api/bookings/ : lưu đơn + hành khách, GIỮ CHỖ trong thời hạn:
  *   VNPay 30 phút · Chuyển khoản 24 giờ · Tại văn phòng 48 giờ (bảng tham_so)
- * (Thanh toán online qua VNPay sandbox sẽ nối ở bước sau.)
+ * Chọn VNPay: đặt xong chuyển luôn sang trang thanh toán VNPay sandbox.
  */
 
 // Mã phương thức khớp với CHECK của cột don_dat_tour.phuong_thuc_tt
@@ -72,6 +76,15 @@ const PaymentPage = () => {
           paymentMethod: selectedMethod
         })
       );
+      if (selectedMethod === 'VNPAY') {
+        try {
+          await startVnpayPayment(booking.id); // rời trang, sang VNPay
+          return;
+        } catch (err) {
+          // Đơn ĐÃ được giữ chỗ, chỉ là chưa mở được VNPay -> báo và cho thanh toán lại sau
+          alert(`${err.message}\nĐơn #${booking.id} vẫn được giữ chỗ, bạn có thể thanh toán lại trong Lịch sử đặt tour.`);
+        }
+      }
       navigate('/booking/complete', { state: { booking }, replace: true });
     } catch (err) {
       alert(err.message); // vd: "Chỉ còn 1 chỗ, không đủ cho 2 khách." (người khác vừa đặt trước)
@@ -132,7 +145,7 @@ const PaymentPage = () => {
               Hủy
             </button>
             <button className="btn-pay" onClick={handlePayment} disabled={loading}>
-              {loading ? 'Đang đặt tour...' : 'Đặt tour'}
+              {loading ? 'Đang xử lý...' : selectedMethod === 'VNPAY' ? 'Đặt tour & thanh toán' : 'Đặt tour'}
             </button>
           </div>
         </div>

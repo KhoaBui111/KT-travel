@@ -18,6 +18,7 @@ import CustomerInfoPage from './components/booking/CustomerInfoPage';
 import ConfirmTourPage from './components/booking/ConfirmTourPage';
 import PaymentPage from './components/booking/PaymentPage';
 import CompletionPage from './components/booking/CompletionPage';
+import VnpayReturnPage from './components/booking/VnpayReturnPage';
 
 // Admin Pages
 import DashboardPage from './components/admin/DashboardPage';
@@ -55,6 +56,7 @@ function App() {
         <Route path="/booking/confirm" element={<ConfirmTourPage />} />
         <Route path="/booking/payment" element={<PaymentPage />} />
         <Route path="/booking/complete" element={<CompletionPage />} />
+        <Route path="/payment/vnpay-return" element={<VnpayReturnPage />} />
 
         {/* ======= Admin Routes (Được bảo vệ bởi AdminProtectedRoute) ======= */}
         <Route 

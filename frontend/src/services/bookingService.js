@@ -3,6 +3,7 @@
    - quoteBooking : tính giá + kiểm tra chỗ (chưa lưu đơn)
    - createBooking: đặt tour thật (cần đăng nhập) -> lưu don_dat_tour + hanh_khach, trừ chỗ
    - getMyBookings / getBooking: xem đơn của tôi
+   - startVnpayPayment / verifyVnpayReturn: thanh toán VNPay sandbox
    ============================================ */
 import { gopLoi } from './authService';
 
@@ -78,3 +79,13 @@ export const PHUONG_THUC_TT = {
   CHUYEN_KHOAN: 'Chuyển khoản ngân hàng',
   VAN_PHONG: 'Thanh toán tại văn phòng',
 };
+
+// VNPay: backend tạo link thanh toán có chữ ký -> trình duyệt chuyển sang trang VNPay
+export const startVnpayPayment = async (id) => {
+  const data = await request(`/bookings/${id}/vnpay/`, { method: 'POST' });
+  window.location.assign(data.payment_url);
+};
+
+// VNPay trả khách về /payment/vnpay-return?vnp_... -> gửi nguyên tham số cho backend kiểm tra chữ ký
+export const verifyVnpayReturn = (search) =>
+  request(`/bookings/vnpay/return/${search}`, { auth: false });

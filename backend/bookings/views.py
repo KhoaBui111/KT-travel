@@ -1,10 +1,11 @@
+from django.conf import settings
 from rest_framework import generics, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.authentication import DaDangNhap, TokenTaiKhoan
 
-from . import services
+from . import services, vnpay
 from .models import DonDatTour
 from .serializers import (
     DatTourDayDuSerializer,
@@ -102,3 +103,69 @@ class HuyDonView(DonCuaToiMixin, APIView):
         services.huy_don(don.pk, s.validated_data.get("ly_do"))
         don = self.get_queryset().get(pk=don.pk)
         return Response(DonDatTourSerializer(don).data)
+
+
+def _return_url(request):
+    """Trang React nhận kết quả: lấy theo địa chỉ frontend đang gọi (localhost hoặc Vercel)
+    nếu địa chỉ đó nằm trong CORS_ALLOWED_ORIGINS; nếu không thì dùng VNPAY_RETURN_URL."""
+    origin = request.headers.get("Origin", "")
+    if origin in settings.CORS_ALLOWED_ORIGINS:
+        return f"{origin}/payment/vnpay-return"
+    return settings.VNPAY_RETURN_URL
+
+
+def _ip(request):
+    xff = request.headers.get("X-Forwarded-For", "")  # Render đứng sau proxy
+    return xff.split(",")[0].strip() if xff else request.META.get("REMOTE_ADDR")
+
+
+class ThanhToanVNPayView(DonCuaToiMixin, APIView):
+    """POST /api/bookings/<id>/vnpay/ -> {"payment_url": "..."}: trình duyệt chuyển sang VNPay."""
+
+    def post(self, request, pk):
+        don = generics.get_object_or_404(self.get_queryset(), pk=pk)  # chỉ đơn của mình
+        tt, url = vnpay.tao_url_thanh_toan(don, _ip(request), _return_url(request))
+        return Response({"payment_url": url, "ma_giao_dich": tt.ma_giao_dich})
+
+
+class VNPayReturnView(APIView):
+    """GET /api/bookings/vnpay/return/?vnp_...  (trang React gửi lại tham số VNPay trả về)."""
+
+    authentication_classes = []
+    permission_classes = []
+
+    def get(self, request):
+        params = request.query_params.dict()
+        rsp, _, tt = vnpay.xu_ly_ket_qua(params)
+        ma = params.get("vnp_ResponseCode", "")
+        if rsp in ("97", "01", "04") or tt is None:
+            return Response({"hop_le": False, "thanh_cong": False,
+                             "thong_bao": "Kết quả thanh toán không hợp lệ."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        thanh_cong = tt.trang_thai == tt.TrangThai.THANH_CONG
+        return Response({
+            "hop_le": True,
+            "thanh_cong": thanh_cong,
+            "ma_phan_hoi": tt.ma_phan_hoi or ma,
+            "thong_bao": vnpay.THONG_BAO_LOI.get(
+                tt.ma_phan_hoi or ma, "Thanh toán không thành công."
+            ),
+            "ma_don": tt.don_id,
+            "trang_thai_don": tt.don.trang_thai,
+            "so_tien": int(tt.so_tien),
+        })
+
+
+class VNPayIPNView(APIView):
+    """GET /api/bookings/vnpay/ipn/?vnp_...
+    Máy chủ VNPay gọi thẳng vào đây (khai báo URL này trên cổng quản lý VNPay)."""
+
+    authentication_classes = []
+    permission_classes = []
+
+    def get(self, request):
+        try:
+            rsp, msg, _ = vnpay.xu_ly_ket_qua(request.query_params.dict())
+        except Exception:  # VNPay chỉ cần mã phản hồi, không cần chi tiết lỗi
+            rsp, msg = "99", "Unknown error"
+        return Response({"RspCode": rsp, "Message": msg})

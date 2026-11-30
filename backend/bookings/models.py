@@ -132,3 +132,32 @@ class ChinhSachHuy(models.Model):
     class Meta:
         db_table = "chinh_sach_huy"
         ordering = ["loai_ngay", "-so_ngay_tu"]
+
+
+class ThanhToan(models.Model):
+    """Mỗi lần khách bấm thanh toán = 1 dòng. VNPay: ma_giao_dich = vnp_TxnRef."""
+
+    class TrangThai(models.TextChoices):
+        DANG_XU_LY = "DANG_XU_LY", "Đang xử lý"
+        THANH_CONG = "THANH_CONG", "Thành công"
+        THAT_BAI = "THAT_BAI", "Thất bại"
+
+    ma_tt = models.AutoField(primary_key=True)
+    so_tien = models.DecimalField(max_digits=14, decimal_places=0)
+    phuong_thuc = models.CharField(max_length=20, choices=DonDatTour.PhuongThuc.choices)
+    ma_giao_dich = models.CharField(max_length=100, unique=True, null=True, blank=True)
+    ma_phan_hoi = models.CharField(max_length=10, null=True, blank=True)  # vnp_ResponseCode
+    trang_thai = models.CharField(
+        max_length=20, choices=TrangThai.choices, default=TrangThai.DANG_XU_LY
+    )
+    thoi_gian = models.DateTimeField(default=timezone.now)
+    don = models.ForeignKey(
+        DonDatTour, on_delete=models.PROTECT, db_column="ma_don", related_name="thanh_toan"
+    )
+
+    class Meta:
+        db_table = "thanh_toan"
+        ordering = ["-thoi_gian"]
+
+    def __str__(self):
+        return f"TT #{self.ma_tt} - đơn #{self.don_id}"
