@@ -1,0 +1,116 @@
+"""Đặt tour: dùng đúng các bảng thiết kế `nhom_tuoi`, `tham_so`, `don_dat_tour`, `hanh_khach`."""
+
+from django.db import models
+from django.utils import timezone
+
+from accounts.models import TaiKhoan
+from tours.models import LichKhoiHanh
+
+
+class NhomTuoi(models.Model):
+    """Người lớn 100% · Trẻ em 75% · Em bé 0% (không chiếm chỗ)."""
+
+    ma_nhom = models.AutoField(primary_key=True)
+    ten_nhom = models.CharField(max_length=50, unique=True)
+    tuoi_tu = models.SmallIntegerField()
+    tuoi_den = models.SmallIntegerField()
+    ty_le_gia = models.DecimalField(max_digits=5, decimal_places=2)  # % giá người lớn
+    chiem_cho = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "nhom_tuoi"
+        ordering = ["-tuoi_tu"]
+
+    def __str__(self):
+        return self.ten_nhom
+
+
+class ThamSo(models.Model):
+    """Tham số hệ thống, ví dụ GIU_CHO_VNPAY_PHUT = 30."""
+
+    ma_tham_so = models.AutoField(primary_key=True)
+    ten_tham_so = models.CharField(max_length=50, unique=True)
+    gia_tri = models.CharField(max_length=100)
+    mo_ta = models.CharField(max_length=255, null=True, blank=True)
+
+    class Meta:
+        db_table = "tham_so"
+
+    @classmethod
+    def lay_so(cls, ten, mac_dinh):
+        try:
+            return int(cls.objects.get(ten_tham_so=ten).gia_tri)
+        except (cls.DoesNotExist, ValueError):
+            return mac_dinh
+
+
+class DonDatTour(models.Model):
+    class TrangThai(models.TextChoices):
+        CHO_THANH_TOAN = "CHO_THANH_TOAN", "Chờ thanh toán"
+        DA_XAC_NHAN = "DA_XAC_NHAN", "Đã xác nhận"
+        HOAN_THANH = "HOAN_THANH", "Hoàn thành"
+        DA_HUY = "DA_HUY", "Đã huỷ"
+
+    class PhuongThuc(models.TextChoices):
+        VNPAY = "VNPAY", "VNPay"
+        CHUYEN_KHOAN = "CHUYEN_KHOAN", "Chuyển khoản"
+        VAN_PHONG = "VAN_PHONG", "Thanh toán tại văn phòng"
+
+    ma_don = models.AutoField(primary_key=True)
+    ho_ten_lien_he = models.CharField(max_length=100)
+    sdt_lien_he = models.CharField(max_length=15)
+    email_lien_he = models.EmailField(max_length=254)
+    so_nguoi_lon = models.SmallIntegerField()
+    so_tre_em = models.SmallIntegerField(default=0)
+    so_em_be = models.SmallIntegerField(default=0)
+    so_phong_don = models.SmallIntegerField(default=0)
+    phu_thu = models.DecimalField(max_digits=14, decimal_places=0, default=0)
+    tong_tien = models.DecimalField(max_digits=14, decimal_places=0)
+    trang_thai = models.CharField(
+        max_length=20, choices=TrangThai.choices, default=TrangThai.CHO_THANH_TOAN
+    )
+    ngay_dat = models.DateTimeField(default=timezone.now)
+    han_giu_cho = models.DateTimeField()
+    phuong_thuc_tt = models.CharField(max_length=20, choices=PhuongThuc.choices)
+    so_tien_giam = models.DecimalField(max_digits=14, decimal_places=0, default=0)
+    ghi_chu = models.TextField(null=True, blank=True)
+    ngay_huy = models.DateTimeField(null=True, blank=True)
+    ly_do_huy = models.TextField(null=True, blank=True)
+    phi_huy = models.DecimalField(max_digits=14, decimal_places=0, null=True, blank=True)
+    so_tien_hoan = models.DecimalField(max_digits=14, decimal_places=0, null=True, blank=True)
+    ma_km = models.IntegerField(null=True, blank=True)  # mã khuyến mãi (chưa dùng)
+    tai_khoan = models.ForeignKey(
+        TaiKhoan, on_delete=models.PROTECT, db_column="ma_tk", related_name="don_dat"
+    )
+    lich_khoi_hanh = models.ForeignKey(
+        LichKhoiHanh, on_delete=models.PROTECT, db_column="ma_lkh", related_name="don_dat"
+    )
+
+    class Meta:
+        db_table = "don_dat_tour"
+        ordering = ["-ngay_dat"]
+
+    def __str__(self):
+        return f"Đơn #{self.ma_don}"
+
+
+class HanhKhach(models.Model):
+    class GioiTinh(models.TextChoices):
+        NAM = "NAM", "Nam"
+        NU = "NU", "Nữ"
+        KHAC = "KHAC", "Khác"
+
+    ma_hk = models.AutoField(primary_key=True)
+    ho_ten = models.CharField(max_length=100)
+    ngay_sinh = models.DateField()
+    gioi_tinh = models.CharField(max_length=10, choices=GioiTinh.choices, null=True, blank=True)
+    so_dien_thoai = models.CharField(max_length=15, null=True, blank=True)
+    don_gia = models.DecimalField(max_digits=14, decimal_places=0)  # giá chốt lúc đặt
+    don = models.ForeignKey(
+        DonDatTour, on_delete=models.CASCADE, db_column="ma_don", related_name="hanh_khach"
+    )
+    nhom = models.ForeignKey(NhomTuoi, on_delete=models.PROTECT, db_column="ma_nhom")
+
+    class Meta:
+        db_table = "hanh_khach"
+        ordering = ["ma_hk"]

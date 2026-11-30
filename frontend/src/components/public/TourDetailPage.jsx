@@ -74,17 +74,36 @@ const TourDetailPage = () => {
     if (next >= min) setter(next);
   };
 
+  // Đợt khởi hành đang chọn (từ bảng lich_khoi_hanh) và số chỗ cần (em bé không chiếm chỗ)
+  const departure = tour.departures[selectedDate];
+  const choCan = adults + children;
+  const khongDatDuoc = !departure || departure.seats_left < choCan;
+
   // Xử lý đặt tour
   const handleBooking = () => {
+    if (!departure) {
+      alert('Tour này chưa có lịch khởi hành, vui lòng liên hệ để được tư vấn.');
+      return;
+    }
+    if (departure.seats_left < choCan) {
+      alert(`Ngày này chỉ còn ${departure.seats_left} chỗ, vui lòng giảm số khách hoặc chọn ngày khác.`);
+      return;
+    }
+    if (!localStorage.getItem('authToken')) {
+      alert('Vui lòng đăng nhập để đặt tour.');
+      navigate('/login');
+      return;
+    }
     navigate('/booking/customer-info', {
       state: {
         tour,
-        selectedDate: tour.dates.length > 0 ? tour.dates[selectedDate] : 'Liên hệ để chọn ngày',
+        departure, // { id, date, seats_left, ... } -> id gửi lên API đặt tour
+        selectedDate: tour.dates[selectedDate],
         adults,
         children,
         infants,
         quantity: adults + children + infants,
-        totalPrice
+        totalPrice // giá tạm tính; giá chính xác do backend tính ở bước sau
       }
     });
   };
@@ -269,8 +288,13 @@ const TourDetailPage = () => {
             </div>
 
             {/* Nút đặt tour */}
-            <button className="booking-btn" onClick={handleBooking}>
-              Đặt tour ngay
+            <button
+              className="booking-btn"
+              onClick={handleBooking}
+              disabled={khongDatDuoc}
+              style={khongDatDuoc ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
+            >
+              {!departure ? 'Chưa có lịch khởi hành' : khongDatDuoc ? 'Không đủ chỗ' : 'Đặt tour ngay'}
             </button>
           </div>
         </div>
