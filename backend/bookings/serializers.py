@@ -70,6 +70,13 @@ class DonDatTourSerializer(serializers.ModelSerializer):
     ngay_ket_thuc = serializers.DateField(source="lich_khoi_hanh.ngay_ket_thuc")
     hanh_khach = HanhKhachRaSerializer(many=True)
     tong_tien = serializers.IntegerField()
+    phi_huy = serializers.IntegerField(allow_null=True)
+    so_tien_hoan = serializers.IntegerField(allow_null=True)
+    duration = serializers.SerializerMethodField()
+
+    def get_duration(self, obj):
+        tour = obj.lich_khoi_hanh.tour
+        return f"{tour.so_ngay} ngày {tour.so_dem} đêm"
 
     class Meta:
         model = DonDatTour
@@ -77,6 +84,11 @@ class DonDatTourSerializer(serializers.ModelSerializer):
             "id", "trang_thai", "ma_tour", "ten_tour", "ngay_khoi_hanh", "ngay_ket_thuc",
             "so_nguoi_lon", "so_tre_em", "so_em_be", "tong_tien", "phuong_thuc_tt",
             "ngay_dat", "han_giu_cho", "ho_ten_lien_he", "sdt_lien_he", "email_lien_he",
-            "ghi_chu", "hanh_khach",
+            "ghi_chu", "hanh_khach", "duration",
+            "ngay_huy", "ly_do_huy", "phi_huy", "so_tien_hoan",
         ]
         read_only_fields = fields
+
+
+class HuyDonSerializer(serializers.Serializer):
+    ly_do = serializers.CharField(max_length=500, required=False, allow_blank=True)

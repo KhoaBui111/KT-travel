@@ -1,67 +1,116 @@
-import React from 'react';
-import { useParams, Link } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useParams, Link, Navigate } from 'react-router-dom';
 import { FiChevronRight } from 'react-icons/fi';
 import Header from '../common/Header';
-import { transactions, formatCurrency } from '../../data/mockData';
+import { formatCurrency } from '../../data/mockData';
+import {
+  getBooking,
+  previewCancel,
+  cancelBooking,
+  TRANG_THAI_DON,
+  PHUONG_THUC_TT
+} from '../../services/bookingService';
 import './TransactionDetailPage.css';
 
 /**
- * TransactionDetailPage Component - Chi tiết 1 giao dịch
- * Hiển thị toàn bộ thông tin booking: khách hàng, tour, trạng thái
+ * TransactionDetailPage - Chi tiết 1 đơn đặt tour + huỷ đơn
+ * - GET  /api/bookings/<id>/          : thông tin đơn + hành khách
+ * - GET  /api/bookings/<id>/cancel/   : xem trước phí huỷ (theo bảng chinh_sach_huy)
+ * - POST /api/bookings/<id>/cancel/   : huỷ đơn, trả lại chỗ
  */
+const ngay = (iso) => (iso ? new Date(iso).toLocaleDateString('vi-VN') : '—');
+const ngayGio = (iso) =>
+  iso ? new Date(iso).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
+const GIOI_TINH = { NAM: 'Nam', NU: 'Nữ', KHAC: 'Khác' };
+
 const TransactionDetailPage = () => {
   const { id } = useParams();
+  const [booking, setBooking] = useState(null);
+  const [error, setError] = useState('');
+  const [cancelling, setCancelling] = useState(false);
+  const daDangNhap = !!localStorage.getItem('authToken');
 
-  // Tìm giao dịch theo ID
-  const transaction = transactions.find((t) => t.id === id);
+  useEffect(() => {
+    if (!daDangNhap) return;
+    getBooking(id).then(setBooking).catch((err) => setError(err.message));
+  }, [id, daDangNhap]);
 
-  // Map trạng thái sang tiếng Việt và class
-  const getStatusInfo = (status) => {
-    switch (status) {
-      case 'completed':
-        return { label: 'Đã hoàn thành', className: 'status-completed' };
-      case 'pending':
-        return { label: 'Đang xử lý', className: 'status-pending' };
-      case 'cancelled':
-        return { label: 'Đã hủy', className: 'status-cancelled' };
-      default:
-        return { label: status, className: '' };
+  if (!daDangNhap) return <Navigate to="/login" replace />;
+
+  // Huỷ đơn: hỏi backend phí huỷ trước, khách đồng ý mới huỷ thật
+  const handleCancel = async () => {
+    setCancelling(true);
+    try {
+      const phi = await previewCancel(booking.id);
+      const thongBao = phi.da_thanh_toan
+        ? `Còn ${phi.so_ngay_truoc_khoi_hanh} ngày trước khởi hành.\n` +
+          `Phí huỷ ${phi.ty_le_phi}%: ${formatCurrency(phi.phi_huy)}\n` +
+          `Số tiền được hoàn: ${formatCurrency(phi.so_tien_hoan)}`
+        : 'Đơn chưa thanh toán nên được huỷ MIỄN PHÍ.';
+      if (!window.confirm(`${thongBao}\n\nBạn chắc chắn muốn huỷ đơn #${booking.id}?`)) return;
+      const lyDo = window.prompt('Lý do huỷ (không bắt buộc):', '') ?? '';
+      setBooking(await cancelBooking(booking.id, lyDo));
+      alert('Đã huỷ đơn. Chỗ đã được trả lại cho tour.');
+    } catch (err) {
+      alert(err.message); // vd: "Tour đã khởi hành, không thể huỷ đơn."
+    } finally {
+      setCancelling(false);
     }
   };
 
-  // Nếu không tìm thấy giao dịch
-  if (!transaction) {
+  // Không tìm thấy / không phải đơn của mình
+  if (error) {
     return (
       <div className="transaction-detail-page">
         <Header isLoggedIn={true} />
         <div className="container txn-not-found">
-          <h2>Không tìm thấy giao dịch</h2>
-          <Link to="/history">Quay lại lịch sử giao dịch</Link>
+          <h2>Không tìm thấy đơn đặt tour</h2>
+          <Link to="/history">Quay lại lịch sử đặt tour</Link>
         </div>
       </div>
     );
   }
 
-  const statusInfo = getStatusInfo(transaction.status);
+  if (!booking) {
+    return (
+      <div className="transaction-detail-page">
+        <Header isLoggedIn={true} />
+        <div className="container txn-not-found"><h2>Đang tải...</h2></div>
+      </div>
+    );
+  }
+
+  const tt = TRANG_THAI_DON[booking.trang_thai] || { label: booking.trang_thai };
+  const huyDuoc = ['CHO_THANH_TOAN', 'DA_XAC_NHAN'].includes(booking.trang_thai);
 
   // Danh sách các field hiển thị
   const fields = [
-    { label: 'Họ và tên', value: transaction.customerName },
-    { label: 'Giới tính', value: transaction.gender },
-    { label: 'Số điện thoại', value: transaction.phone },
-    { label: 'Email', value: transaction.email },
-    { label: 'Quốc tịch', value: transaction.nationality },
-    { label: 'Tên tour', value: transaction.tourName },
-    { label: 'Số lượng vé', value: `${transaction.quantity} vé` },
-    { label: 'Phương tiện', value: transaction.transport },
-    { label: 'Thời lượng', value: transaction.duration },
-    { label: 'Giá', value: formatCurrency(transaction.totalPrice) },
+    { label: 'Mã đơn', value: `#${booking.id}` },
+    { label: 'Tình trạng', value: tt.label, className: tt.className },
+    { label: 'Tên tour', value: booking.ten_tour },
+    { label: 'Thời lượng', value: booking.duration },
+    { label: 'Khởi hành', value: `${ngay(booking.ngay_khoi_hanh)} → ${ngay(booking.ngay_ket_thuc)}` },
+    { label: 'Người liên hệ', value: booking.ho_ten_lien_he },
+    { label: 'Số điện thoại', value: booking.sdt_lien_he },
+    { label: 'Email', value: booking.email_lien_he },
     {
-      label: 'Tình trạng',
-      value: statusInfo.label,
-      className: statusInfo.className,
+      label: 'Số khách',
+      value: `${booking.so_nguoi_lon} người lớn, ${booking.so_tre_em} trẻ em, ${booking.so_em_be} em bé`
     },
-    { label: 'Mã giao dịch', value: transaction.id },
+    { label: 'Thanh toán', value: PHUONG_THUC_TT[booking.phuong_thuc_tt] },
+    { label: 'Tổng tiền', value: formatCurrency(booking.tong_tien) },
+    { label: 'Ngày đặt', value: ngayGio(booking.ngay_dat) },
+    ...(booking.trang_thai === 'CHO_THANH_TOAN'
+      ? [{ label: 'Giữ chỗ đến', value: ngayGio(booking.han_giu_cho) }]
+      : []),
+    ...(booking.trang_thai === 'DA_HUY'
+      ? [
+          { label: 'Ngày huỷ', value: ngayGio(booking.ngay_huy) },
+          { label: 'Lý do huỷ', value: booking.ly_do_huy || '—' },
+          { label: 'Phí huỷ', value: formatCurrency(booking.phi_huy || 0) },
+          { label: 'Tiền hoàn', value: formatCurrency(booking.so_tien_hoan || 0) }
+        ]
+      : [])
   ];
 
   return (
@@ -72,30 +121,54 @@ const TransactionDetailPage = () => {
       <div className="container">
         {/* Breadcrumb */}
         <nav className="breadcrumb">
-          <Link to="/history" className="breadcrumb-link">Lịch sử giao dịch</Link>
+          <Link to="/history" className="breadcrumb-link">Lịch sử đặt tour</Link>
           <FiChevronRight className="breadcrumb-sep" />
-          <span className="breadcrumb-current">Chi tiết giao dịch</span>
+          <span className="breadcrumb-current">Đơn #{booking.id}</span>
         </nav>
 
-        <h1 className="txn-detail-heading">Thông tin tour</h1>
+        <h1 className="txn-detail-heading">Thông tin đơn đặt tour</h1>
 
         {/* Box thông tin */}
         <div className="txn-info-box">
-          {fields.map((field, index) => (
-            <div className="txn-field" key={index}>
+          {fields.map((field) => (
+            <div className="txn-field" key={field.label}>
               <span className="txn-field-label">{field.label}</span>
-              <span className={`txn-field-value ${field.className || ''}`}>
-                {field.value}
+              <span className={`txn-field-value ${field.className || ''}`}>{field.value}</span>
+            </div>
+          ))}
+        </div>
+
+        {/* Danh sách hành khách */}
+        <h2 className="txn-detail-heading">Hành khách</h2>
+        <div className="txn-info-box">
+          {booking.hanh_khach.map((hk) => (
+            <div className="txn-field" key={hk.ma_hk}>
+              <span className="txn-field-label">
+                {hk.ho_ten} · {hk.nhom} · {ngay(hk.ngay_sinh)}
+                {hk.gioi_tinh ? ` · ${GIOI_TINH[hk.gioi_tinh]}` : ''}
+              </span>
+              <span className="txn-field-value">
+                {hk.don_gia > 0 ? formatCurrency(hk.don_gia) : 'Miễn phí'}
               </span>
             </div>
           ))}
         </div>
 
-        {/* Nút quay lại */}
-        <div className="txn-actions">
+        {/* Nút quay lại + huỷ đơn */}
+        <div className="txn-actions" style={{ gap: 12 }}>
           <Link to="/history" className="txn-back-btn">
             ← Quay lại lịch sử
           </Link>
+          {huyDuoc && (
+            <button
+              className="txn-back-btn"
+              style={{ background: 'var(--red, #e53935)', border: 'none', cursor: 'pointer' }}
+              onClick={handleCancel}
+              disabled={cancelling}
+            >
+              {cancelling ? 'Đang xử lý...' : 'Huỷ đơn'}
+            </button>
+          )}
         </div>
       </div>
     </div>

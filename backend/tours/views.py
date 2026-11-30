@@ -4,6 +4,7 @@ from rest_framework import status, viewsets
 from rest_framework.response import Response
 
 from accounts.authentication import LaQuanTriHoacChiDoc, TokenTaiKhoan
+from bookings.services import huy_don_qua_han
 
 from .models import Tour
 from .serializers import TourListSerializer, TourSerializer
@@ -16,6 +17,10 @@ class TourViewSet(viewsets.ModelViewSet):
     serializer_class = TourSerializer
     authentication_classes = [TokenTaiKhoan]
     permission_classes = [LaQuanTriHoacChiDoc]
+
+    def get_queryset(self):
+        huy_don_qua_han()  # nhả chỗ của các đơn quá hạn giữ chỗ -> số chỗ hiển thị luôn đúng
+        return super().get_queryset()
 
     def get_serializer_class(self):
         if self.action == "list":

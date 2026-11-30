@@ -114,3 +114,21 @@ class HanhKhach(models.Model):
     class Meta:
         db_table = "hanh_khach"
         ordering = ["ma_hk"]
+
+
+class ChinhSachHuy(models.Model):
+    """Phí huỷ (% tổng tiền) theo số ngày báo trước ngày khởi hành.
+
+    VD ngày thường: >= 15 ngày: 0% · 8–14: 30% · 3–7: 50% · 0–2: 100%.
+    so_ngay_den = NULL nghĩa là "trở lên".
+    """
+
+    ma_cs = models.AutoField(primary_key=True)
+    loai_ngay = models.CharField(max_length=20)  # THUONG / LE_TET (= lich_khoi_hanh.loai_ngay)
+    so_ngay_tu = models.SmallIntegerField()
+    so_ngay_den = models.SmallIntegerField(null=True, blank=True)
+    ty_le_phi = models.DecimalField(max_digits=5, decimal_places=2)
+
+    class Meta:
+        db_table = "chinh_sach_huy"
+        ordering = ["loai_ngay", "-so_ngay_tu"]

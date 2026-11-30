@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -22,7 +23,9 @@ def sinh_nam_truoc(so_tuoi, moc):
     return date(moc.year - so_tuoi, moc.month, 1) - timedelta(days=10)
 
 
-class DatTourAPITest(APITestCase):
+class DatTourBase(APITestCase):
+    """Dữ liệu dùng chung: 1 tour, 1 lịch khởi hành 5 chỗ sau 40 ngày, 1 khách đã đăng nhập."""
+
     url = "/api/bookings/"
 
     def setUp(self):
@@ -54,6 +57,9 @@ class DatTourAPITest(APITestCase):
             "phuong_thuc_tt": "VNPAY",
             **them,
         }
+
+
+class DatTourAPITest(DatTourBase):
 
     # ---------- dữ liệu cấu hình ----------
     def test_migration_tao_san_3_nhom_tuoi(self):
@@ -134,3 +140,64 @@ class DatTourAPITest(APITestCase):
         _, auth_admin = dang_nhap("admin@kt.vn", "QUAN_TRI")
         res = self.client.get(f"{self.url}{don['id']}/", **auth_admin)
         self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+
+class HuyDonAPITest(DatTourBase):
+
+    def dat(self, *tuoi):
+        res = self.client.post(self.url, self.du_lieu(*tuoi), format="json", **self.auth)
+        self.assertEqual(res.status_code, 201, res.data)
+        return res.data["id"]
+
+    def huy_url(self, ma_don):
+        return f"{self.url}{ma_don}/cancel/"
+
+    def test_huy_don_chua_thanh_toan_mien_phi_va_tra_cho(self):
+        ma_don = self.dat(30, 8, 1)  # 2 chỗ (em bé không chiếm chỗ)
+        xem = self.client.get(self.huy_url(ma_don), **self.auth).data
+        self.assertEqual((xem["da_thanh_toan"], xem["phi_huy"]), (False, 0))
+        res = self.client.post(self.huy_url(ma_don), {"ly_do": "Đổi kế hoạch"}, format="json",
+                               **self.auth)
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(res.data["trang_thai"], "DA_HUY")
+        self.assertEqual(res.data["ly_do_huy"], "Đổi kế hoạch")
+        self.lkh.refresh_from_db()
+        self.assertEqual(self.lkh.so_cho_da_dat, 0)
+
+    def test_huy_don_da_thanh_toan_tinh_phi_theo_so_ngay(self):
+        ma_don = self.dat(30)  # 2.000.000
+        DonDatTour.objects.filter(pk=ma_don).update(trang_thai="DA_XAC_NHAN")
+        # còn 40 ngày (>= 15 ngày) -> phí 0%
+        self.assertEqual(self.client.get(self.huy_url(ma_don), **self.auth).data["phi_huy"], 0)
+        # dời ngày khởi hành còn 5 ngày -> phí 50%
+        LichKhoiHanh.objects.filter(pk=self.lkh.pk).update(
+            ngay_khoi_hanh=date.today() + timedelta(days=5),
+            ngay_ket_thuc=date.today() + timedelta(days=7),
+        )
+        res = self.client.post(self.huy_url(ma_don), {}, format="json", **self.auth)
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual((res.data["phi_huy"], res.data["so_tien_hoan"]), (1_000_000, 1_000_000))
+
+    def test_khong_huy_2_lan_va_khong_huy_don_nguoi_khac(self):
+        ma_don = self.dat(30)
+        _, auth_khac = dang_nhap("khac@kt.vn")
+        res = self.client.post(self.huy_url(ma_don), {}, format="json", **auth_khac)
+        self.assertEqual(res.status_code, 404)
+        self.client.post(self.huy_url(ma_don), {}, format="json", **self.auth)
+        res = self.client.post(self.huy_url(ma_don), {}, format="json", **self.auth)
+        self.assertEqual(res.status_code, 400)
+        self.lkh.refresh_from_db()
+        self.assertEqual(self.lkh.so_cho_da_dat, 0)  # không bị trả chỗ 2 lần
+
+    def test_tu_huy_don_qua_han_giu_cho(self):
+        ma_don = self.dat(30, 25)
+        luc_nay = timezone.now()  # giả lập: đặt 2 giờ trước, hạn giữ chỗ đã hết 1 giờ trước
+        DonDatTour.objects.filter(pk=ma_don).update(
+            ngay_dat=luc_nay - timedelta(hours=2), han_giu_cho=luc_nay - timedelta(hours=1)
+        )
+        # Xem danh sách tour -> hệ thống tự huỷ đơn quá hạn và nhả chỗ
+        tours = self.client.get("/api/tours/").data
+        self.assertEqual(tours[0]["departures"][0]["seats_left"], 5)
+        don = DonDatTour.objects.get(pk=ma_don)
+        self.assertEqual(don.trang_thai, "DA_HUY")
+        self.assertIn("Quá hạn", don.ly_do_huy)
