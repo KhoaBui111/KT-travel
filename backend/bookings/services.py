@@ -8,19 +8,26 @@ Quy tắc:
 5. Chỉ đặt được đợt MO_BAN, chưa khởi hành, tour DANG_BAN, còn đủ chỗ.
 6. Khi đặt thật: khoá dòng lich_khoi_hanh (SELECT ... FOR UPDATE) trong 1 transaction
    rồi mới kiểm tra + cộng so_cho_da_dat -> 2 người đặt cùng lúc không thể bán quá chỗ.
+
+Huỷ đơn:
+7. Chỉ huỷ được đơn CHO_THANH_TOAN / DA_XAC_NHAN và trước ngày khởi hành.
+8. Đơn chưa thanh toán: huỷ miễn phí. Đơn đã thanh toán: phí = tổng tiền x ty_le_phi
+   của chinh_sach_huy (theo loại ngày + số ngày báo trước); tiền hoàn = tổng - phí.
+9. Huỷ xong trả lại chỗ cho lịch khởi hành (trừ so_cho_da_dat).
+10. Đơn CHO_THANH_TOAN quá han_giu_cho bị hệ thống tự huỷ để nhả chỗ.
 """
 
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from tours.models import LichKhoiHanh
 
-from .models import DonDatTour, HanhKhach, NhomTuoi, ThamSo
+from .models import ChinhSachHuy, DonDatTour, HanhKhach, NhomTuoi, ThamSo
 
 SO_KHACH_TOI_DA = 20
 
@@ -150,3 +157,71 @@ def dat_tour(tai_khoan, data):
         so_cho_da_dat=F("so_cho_da_dat") + gia["so_cho_can"]
     )
     return don
+
+
+# ======================= HUỶ ĐƠN =======================
+
+HUY_DUOC = (DonDatTour.TrangThai.CHO_THANH_TOAN, DonDatTour.TrangThai.DA_XAC_NHAN)
+
+
+def tinh_phi_huy(don, hom_nay=None):
+    """Xem trước phí huỷ của 1 đơn -> dict (không thay đổi CSDL)."""
+    hom_nay = hom_nay or timezone.localdate()
+    lkh = don.lich_khoi_hanh
+    if don.trang_thai not in HUY_DUOC:
+        raise ValidationError({"detail": "Đơn này đã huỷ hoặc đã hoàn thành, không thể huỷ."})
+    so_ngay = (lkh.ngay_khoi_hanh - hom_nay).days
+    if so_ngay <= 0:
+        raise ValidationError({"detail": "Tour đã khởi hành, không thể huỷ đơn."})
+
+    da_thanh_toan = don.trang_thai == DonDatTour.TrangThai.DA_XAC_NHAN
+    ty_le = Decimal(0)
+    if da_thanh_toan:
+        cs = (
+            ChinhSachHuy.objects.filter(loai_ngay=lkh.loai_ngay, so_ngay_tu__lte=so_ngay)
+            .filter(Q(so_ngay_den__isnull=True) | Q(so_ngay_den__gte=so_ngay))
+            .first()
+        )
+        ty_le = cs.ty_le_phi if cs else Decimal(100)  # không có chính sách -> mất 100%
+    phi = (don.tong_tien * ty_le / 100).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+    return {
+        "so_ngay_truoc_khoi_hanh": so_ngay,
+        "da_thanh_toan": da_thanh_toan,
+        "ty_le_phi": ty_le,
+        "phi_huy": phi if da_thanh_toan else Decimal(0),
+        "so_tien_hoan": (don.tong_tien - phi) if da_thanh_toan else Decimal(0),
+    }
+
+
+@transaction.atomic
+def huy_don(ma_don, ly_do, hom_nay=None):
+    """Huỷ đơn + trả chỗ. Khoá dòng đơn để không bị huỷ 2 lần cùng lúc."""
+    don = DonDatTour.objects.select_for_update().select_related("lich_khoi_hanh").get(pk=ma_don)
+    phi = tinh_phi_huy(don, hom_nay)
+    so_cho = don.hanh_khach.filter(nhom__chiem_cho=True).count()
+
+    don.trang_thai = DonDatTour.TrangThai.DA_HUY
+    don.ngay_huy = timezone.now()
+    don.ly_do_huy = ly_do or None
+    don.phi_huy = phi["phi_huy"]
+    don.so_tien_hoan = phi["so_tien_hoan"]
+    don.save(update_fields=["trang_thai", "ngay_huy", "ly_do_huy", "phi_huy", "so_tien_hoan"])
+    LichKhoiHanh.objects.filter(pk=don.lich_khoi_hanh_id).update(
+        so_cho_da_dat=F("so_cho_da_dat") - so_cho
+    )
+    return don
+
+
+def huy_don_qua_han():
+    """Tự huỷ các đơn chưa thanh toán đã quá hạn giữ chỗ -> nhả chỗ. Trả về số đơn đã huỷ."""
+    het_han = DonDatTour.objects.filter(
+        trang_thai=DonDatTour.TrangThai.CHO_THANH_TOAN, han_giu_cho__lt=timezone.now()
+    ).values_list("pk", flat=True)
+    dem = 0
+    for ma_don in list(het_han):
+        try:
+            huy_don(ma_don, "Quá hạn giữ chỗ - hệ thống tự huỷ")
+            dem += 1
+        except ValidationError:
+            pass  # đơn vừa được thanh toán/huỷ bởi request khác, hoặc tour đã khởi hành
+    return dem

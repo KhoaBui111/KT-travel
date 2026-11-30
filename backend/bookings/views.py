@@ -6,7 +6,12 @@ from accounts.authentication import DaDangNhap, TokenTaiKhoan
 
 from . import services
 from .models import DonDatTour
-from .serializers import DatTourDayDuSerializer, DatTourSerializer, DonDatTourSerializer
+from .serializers import (
+    DatTourDayDuSerializer,
+    DatTourSerializer,
+    DonDatTourSerializer,
+    HuyDonSerializer,
+)
 
 
 class BaoGiaView(APIView):
@@ -16,6 +21,7 @@ class BaoGiaView(APIView):
     permission_classes = []
 
     def post(self, request):
+        services.huy_don_qua_han()  # nhả chỗ của đơn quá hạn trước khi tính số chỗ còn
         s = DatTourSerializer(data=request.data)
         s.is_valid(raise_exception=True)
         lkh = services.lay_lich_mo_ban(s.validated_data["lich_khoi_hanh"])
@@ -46,6 +52,7 @@ class DonCuaToiMixin:
     serializer_class = DonDatTourSerializer
 
     def get_queryset(self):
+        services.huy_don_qua_han()  # cập nhật trạng thái đơn quá hạn giữ chỗ
         qs = DonDatTour.objects.select_related("lich_khoi_hanh__tour").prefetch_related(
             "hanh_khach__nhom"
         )
@@ -67,3 +74,31 @@ class DonDatTourListCreateView(DonCuaToiMixin, generics.ListAPIView):
 
 class DonDatTourDetailView(DonCuaToiMixin, generics.RetrieveAPIView):
     """GET /api/bookings/<id>/ -> chi tiết 1 đơn (của tôi; admin xem mọi đơn)."""
+
+
+class HuyDonView(DonCuaToiMixin, APIView):
+    """GET  /api/bookings/<id>/cancel/ -> xem trước phí huỷ / tiền hoàn
+    POST /api/bookings/<id>/cancel/ {"ly_do": "..."} -> huỷ đơn, trả chỗ"""
+
+    def _phi(self, don):
+        phi = services.tinh_phi_huy(don)
+        return {
+            "id": don.ma_don,
+            "so_ngay_truoc_khoi_hanh": phi["so_ngay_truoc_khoi_hanh"],
+            "da_thanh_toan": phi["da_thanh_toan"],
+            "ty_le_phi": float(phi["ty_le_phi"]),
+            "phi_huy": int(phi["phi_huy"]),
+            "so_tien_hoan": int(phi["so_tien_hoan"]),
+        }
+
+    def get(self, request, pk):
+        don = generics.get_object_or_404(self.get_queryset(), pk=pk)
+        return Response(self._phi(don))
+
+    def post(self, request, pk):
+        don = generics.get_object_or_404(self.get_queryset(), pk=pk)  # chỉ đơn của mình
+        s = HuyDonSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        services.huy_don(don.pk, s.validated_data.get("ly_do"))
+        don = self.get_queryset().get(pk=don.pk)
+        return Response(DonDatTourSerializer(don).data)

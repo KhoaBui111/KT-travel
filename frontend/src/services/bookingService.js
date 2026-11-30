@@ -58,3 +58,23 @@ export const createBooking = (payload) =>
 export const getMyBookings = () => request('/bookings/');
 
 export const getBooking = (id) => request(`/bookings/${id}/`);
+
+// Huỷ đơn: xem trước phí huỷ (GET) rồi mới huỷ thật (POST)
+export const previewCancel = (id) => request(`/bookings/${id}/cancel/`);
+
+export const cancelBooking = (id, lyDo) =>
+  request(`/bookings/${id}/cancel/`, { method: 'POST', body: { ly_do: lyDo || '' } });
+
+// Tên hiển thị + class màu cho trạng thái đơn (dùng chung cho các trang)
+export const TRANG_THAI_DON = {
+  CHO_THANH_TOAN: { label: 'Chờ thanh toán', className: 'status-pending' },
+  DA_XAC_NHAN: { label: 'Đã xác nhận', className: 'status-completed' },
+  HOAN_THANH: { label: 'Hoàn thành', className: 'status-completed' },
+  DA_HUY: { label: 'Đã huỷ', className: 'status-cancelled' },
+};
+
+export const PHUONG_THUC_TT = {
+  VNPAY: 'VNPay',
+  CHUYEN_KHOAN: 'Chuyển khoản ngân hàng',
+  VAN_PHONG: 'Thanh toán tại văn phòng',
+};
