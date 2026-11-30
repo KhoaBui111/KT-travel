@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     'rest_framework',
     'tours',
     'accounts',
+    'bookings',
 ]
 
 MIDDLEWARE = [

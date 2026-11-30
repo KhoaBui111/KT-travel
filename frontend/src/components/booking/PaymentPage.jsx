@@ -1,27 +1,83 @@
 import React, { useState } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, Navigate } from 'react-router-dom';
 import Header from '../common/Header';
 import Stepper from '../common/Stepper';
+import { formatCurrency } from '../../data/mockData';
+import { buildBookingPayload, createBooking } from '../../services/bookingService';
 import './PaymentPage.css';
 
 /**
- * PaymentPage - Trang cổng thanh toán (Bước 3→4)
- * Lựa chọn phương thức thanh toán: VNPAY hoặc PayPal
+ * PaymentPage - Trang chọn phương thức thanh toán (Bước 3→4)
+ * Bấm "Đặt tour" -> POST /api/bookings/ : lưu đơn + hành khách, GIỮ CHỖ trong thời hạn:
+ *   VNPay 30 phút · Chuyển khoản 24 giờ · Tại văn phòng 48 giờ (bảng tham_so)
+ * (Thanh toán online qua VNPay sandbox sẽ nối ở bước sau.)
  */
+
+// Mã phương thức khớp với CHECK của cột don_dat_tour.phuong_thuc_tt
+const METHODS = [
+  {
+    value: 'VNPAY',
+    title: 'VNPAY',
+    desc: 'Thẻ ATM, Visa, MasterCard, QR Code · giữ chỗ 30 phút',
+    icon: (
+      <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect width="48" height="48" rx="8" fill="#005BAA" />
+        <text x="24" y="20" textAnchor="middle" fill="#FFFFFF" fontSize="8" fontWeight="bold">VN</text>
+        <text x="24" y="32" textAnchor="middle" fill="#EC1C24" fontSize="8" fontWeight="bold">PAY</text>
+      </svg>
+    )
+  },
+  {
+    value: 'CHUYEN_KHOAN',
+    title: 'Chuyển khoản ngân hàng',
+    desc: 'Chuyển khoản theo hướng dẫn gửi qua email · giữ chỗ 24 giờ',
+    icon: (
+      <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect width="48" height="48" rx="8" fill="#0F9D58" />
+        <text x="24" y="29" textAnchor="middle" fill="#FFFFFF" fontSize="9" fontWeight="bold">BANK</text>
+      </svg>
+    )
+  },
+  {
+    value: 'VAN_PHONG',
+    title: 'Thanh toán tại văn phòng',
+    desc: 'Đến văn phòng KT Travel thanh toán · giữ chỗ 48 giờ',
+    icon: (
+      <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect width="48" height="48" rx="8" fill="#F4B400" />
+        <text x="24" y="29" textAnchor="middle" fill="#1a2332" fontSize="9" fontWeight="bold">KT</text>
+      </svg>
+    )
+  }
+];
+
 const PaymentPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const bookingState = location.state || {};
-  const [selectedMethod, setSelectedMethod] = useState('vnpay');
+  const [selectedMethod, setSelectedMethod] = useState('VNPAY');
+  const [loading, setLoading] = useState(false);
 
-  // Xử lý thanh toán
-  const handlePayment = () => {
-    navigate('/booking/complete', {
-      state: {
-        ...bookingState,
-        paymentMethod: selectedMethod
-      }
-    });
+  if (!bookingState.quote || !bookingState.customerInfo) return <Navigate to="/" replace />;
+
+  // Đặt tour: backend kiểm tra lại giá + số chỗ, khoá dòng lịch khởi hành rồi mới giữ chỗ
+  const handlePayment = async () => {
+    setLoading(true);
+    try {
+      const booking = await createBooking(
+        buildBookingPayload({
+          departureId: bookingState.departure.id,
+          passengers: bookingState.passengers,
+          contact: bookingState.customerInfo,
+          paymentMethod: selectedMethod
+        })
+      );
+      navigate('/booking/complete', { state: { booking }, replace: true });
+    } catch (err) {
+      alert(err.message); // vd: "Chỉ còn 1 chỗ, không đủ cho 2 khách." (người khác vừa đặt trước)
+    } finally {
+      setLoading(false);
+    }
   };
 
   // Xử lý hủy
@@ -37,76 +93,46 @@ const PaymentPage = () => {
       <div className="payment-container">
         {/* Heading */}
         <div className="payment-heading">
-          <h2>Cổng Thanh Toán</h2>
+          <h2>Phương thức thanh toán</h2>
         </div>
 
         {/* Nội dung thanh toán */}
         <div className="payment-content">
-          {/* Option VNPAY */}
-          <div
-            className={`payment-option ${selectedMethod === 'vnpay' ? 'selected' : ''}`}
-            onClick={() => setSelectedMethod('vnpay')}
-          >
-            <div className="payment-option-radio">
-              <input
-                type="radio"
-                name="paymentMethod"
-                value="vnpay"
-                checked={selectedMethod === 'vnpay'}
-                onChange={() => setSelectedMethod('vnpay')}
-              />
-              <span className="radio-indicator"></span>
-            </div>
-            <div className="payment-option-icon vnpay-icon">
-              {/* VNPAY Icon */}
-              <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <rect width="48" height="48" rx="8" fill="#005BAA"/>
-                <text x="24" y="20" textAnchor="middle" fill="#FFFFFF" fontSize="8" fontWeight="bold">VN</text>
-                <text x="24" y="32" textAnchor="middle" fill="#EC1C24" fontSize="8" fontWeight="bold">PAY</text>
-              </svg>
-            </div>
-            <div className="payment-option-info">
-              <h3>VNPAY</h3>
-              <p>Thanh toán nội địa - Thẻ ATM, Visa, MasterCard, QR Code</p>
-            </div>
-          </div>
+          <p style={{ marginTop: 0 }}>
+            Tổng tiền: <strong>{formatCurrency(bookingState.quote.tong_tien)}</strong>
+          </p>
 
-          {/* Option PayPal */}
-          <div
-            className={`payment-option ${selectedMethod === 'paypal' ? 'selected' : ''}`}
-            onClick={() => setSelectedMethod('paypal')}
-          >
-            <div className="payment-option-radio">
-              <input
-                type="radio"
-                name="paymentMethod"
-                value="paypal"
-                checked={selectedMethod === 'paypal'}
-                onChange={() => setSelectedMethod('paypal')}
-              />
-              <span className="radio-indicator"></span>
+          {METHODS.map((m) => (
+            <div
+              key={m.value}
+              className={`payment-option ${selectedMethod === m.value ? 'selected' : ''}`}
+              onClick={() => setSelectedMethod(m.value)}
+            >
+              <div className="payment-option-radio">
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  value={m.value}
+                  checked={selectedMethod === m.value}
+                  onChange={() => setSelectedMethod(m.value)}
+                />
+                <span className="radio-indicator"></span>
+              </div>
+              <div className="payment-option-icon">{m.icon}</div>
+              <div className="payment-option-info">
+                <h3>{m.title}</h3>
+                <p>{m.desc}</p>
+              </div>
             </div>
-            <div className="payment-option-icon paypal-icon">
-              {/* PayPal Icon */}
-              <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <rect width="48" height="48" rx="8" fill="#003087"/>
-                <text x="24" y="20" textAnchor="middle" fill="#FFFFFF" fontSize="8" fontWeight="bold">Pay</text>
-                <text x="24" y="32" textAnchor="middle" fill="#009CDE" fontSize="8" fontWeight="bold">Pal</text>
-              </svg>
-            </div>
-            <div className="payment-option-info">
-              <h3>PayPal</h3>
-              <p>Thanh toán ngoại địa - Tài khoản PayPal, thẻ quốc tế</p>
-            </div>
-          </div>
+          ))}
 
           {/* Buttons */}
           <div className="payment-buttons">
-            <button className="btn-cancel" onClick={handleCancel}>
+            <button className="btn-cancel" onClick={handleCancel} disabled={loading}>
               Hủy
             </button>
-            <button className="btn-pay" onClick={handlePayment}>
-              Thanh toán
+            <button className="btn-pay" onClick={handlePayment} disabled={loading}>
+              {loading ? 'Đang đặt tour...' : 'Đặt tour'}
             </button>
           </div>
         </div>

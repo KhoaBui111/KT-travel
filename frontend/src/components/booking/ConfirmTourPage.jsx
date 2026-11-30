@@ -1,5 +1,5 @@
 import React from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { FiArrowLeft } from 'react-icons/fi';
 import Header from '../common/Header';
 import Stepper from '../common/Stepper';
@@ -8,49 +8,50 @@ import './ConfirmTourPage.css';
 
 /**
  * ConfirmTourPage - Trang xác nhận thông tin tour trước khi thanh toán (Bước 3)
- * Hiển thị tóm tắt thông tin khách hàng + tour đã chọn
+ * Hiển thị người liên hệ + tour + từng hành khách với nhóm tuổi và đơn giá
+ * (số liệu lấy từ API báo giá của backend, không tự tính ở trình duyệt)
  */
 const ConfirmTourPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const bookingState = location.state || {};
-  const tour = bookingState.tour;
-  const customer = bookingState.customerInfo;
+  const { tour, customerInfo: customer, quote } = bookingState;
 
-  // Dữ liệu xác nhận (lấy từ state hoặc fallback về mock data)
-  const confirmData = {
-    fullName: customer?.fullName || 'Hoàng Văn Tuấn',
-    gender: customer?.gender || 'Nam',
-    phone: customer?.phone || '0387456127',
-    email: customer?.email || 'tuanh123@gmail.com',
-    nationality: customer?.nationality || 'Việt Nam',
-    tourName: tour?.name || 'Châu Âu (Pháp - Đức - Hà Lan - Bỉ)',
-    quantity: bookingState.quantity || 1,
-    transport: bookingState.transport || customer?.transport || tour?.airline || 'Vietnam Airlines',
-    duration: tour?.duration || '10 ngày 9 đêm',
-    price: bookingState.totalPrice || tour?.price || 70000000,
-    selectedDate: bookingState.selectedDate || '11/11/2024'
-  };
+  // Vào thẳng URL mà chưa qua các bước trước -> quay về trang chủ
+  if (!quote || !customer) return <Navigate to="/" replace />;
 
-  // Xử lý xác nhận thanh toán
+  const soKhach = [
+    quote.so_nguoi_lon && `${quote.so_nguoi_lon} người lớn`,
+    quote.so_tre_em && `${quote.so_tre_em} trẻ em`,
+    quote.so_em_be && `${quote.so_em_be} em bé`
+  ].filter(Boolean).join(', ');
+
+  // Xử lý xác nhận -> sang bước chọn phương thức thanh toán
   const handleConfirmPayment = () => {
-    navigate('/booking/payment', {
-      state: {
-        ...bookingState,
-        confirmData
-      }
-    });
+    navigate('/booking/payment', { state: bookingState });
   };
 
-  // Xử lý hủy
+  // Xử lý hủy -> về trang chi tiết tour
   const handleCancel = () => {
-    navigate(-1);
+    navigate(tour ? `/tour/${tour.id}` : '/');
   };
 
   // Xử lý trở về chỉnh sửa
   const handleGoBack = () => {
     navigate(-1);
   };
+
+  const rows = [
+    ['Người liên hệ', customer.fullName],
+    ['SĐT', customer.phone],
+    ['Email', customer.email],
+    ['Tên tour', quote.ten_tour],
+    ['Ngày khởi hành', bookingState.selectedDate],
+    ['Thời lượng', tour?.duration],
+    ['Phương tiện', tour?.airline],
+    ['Số khách', soKhach],
+    ['Số chỗ giữ', `${quote.so_cho_can} (em bé không chiếm chỗ)`]
+  ];
 
   return (
     <div className="confirm-tour-page">
@@ -73,45 +74,29 @@ const ConfirmTourPage = () => {
 
           {/* Bảng thông tin */}
           <div className="confirm-info-box">
-            <div className="confirm-info-row">
-              <span className="confirm-info-label">HVT</span>
-              <span className="confirm-info-value">{confirmData.fullName}</span>
-            </div>
-            <div className="confirm-info-row">
-              <span className="confirm-info-label">Giới tính</span>
-              <span className="confirm-info-value">{confirmData.gender}</span>
-            </div>
-            <div className="confirm-info-row">
-              <span className="confirm-info-label">SĐT</span>
-              <span className="confirm-info-value">{confirmData.phone}</span>
-            </div>
-            <div className="confirm-info-row">
-              <span className="confirm-info-label">Email</span>
-              <span className="confirm-info-value">{confirmData.email}</span>
-            </div>
-            <div className="confirm-info-row">
-              <span className="confirm-info-label">Quốc tịch</span>
-              <span className="confirm-info-value">{confirmData.nationality}</span>
-            </div>
-            <div className="confirm-info-row">
-              <span className="confirm-info-label">Tên tour</span>
-              <span className="confirm-info-value">{confirmData.tourName}</span>
-            </div>
-            <div className="confirm-info-row">
-              <span className="confirm-info-label">Số lượng vé</span>
-              <span className="confirm-info-value">{confirmData.quantity}</span>
-            </div>
-            <div className="confirm-info-row">
-              <span className="confirm-info-label">Phương tiện</span>
-              <span className="confirm-info-value">{confirmData.transport}</span>
-            </div>
-            <div className="confirm-info-row">
-              <span className="confirm-info-label">Thời lượng</span>
-              <span className="confirm-info-value">{confirmData.duration}</span>
-            </div>
+            {rows.map(([label, value]) => (
+              <div className="confirm-info-row" key={label}>
+                <span className="confirm-info-label">{label}</span>
+                <span className="confirm-info-value">{value || '—'}</span>
+              </div>
+            ))}
+          </div>
+
+          {/* Chi tiết giá từng hành khách */}
+          <div className="confirm-info-box">
+            {quote.chi_tiet.map((hk, index) => (
+              <div className="confirm-info-row" key={index}>
+                <span className="confirm-info-label">
+                  {hk.ho_ten} · {hk.nhom} ({hk.tuoi} tuổi)
+                </span>
+                <span className="confirm-info-value">
+                  {hk.don_gia > 0 ? formatCurrency(hk.don_gia) : 'Miễn phí'}
+                </span>
+              </div>
+            ))}
             <div className="confirm-info-row highlight">
-              <span className="confirm-info-label">Giá</span>
-              <span className="confirm-info-value price">{formatCurrency(confirmData.price)}</span>
+              <span className="confirm-info-label">Tổng tiền</span>
+              <span className="confirm-info-value price">{formatCurrency(quote.tong_tien)}</span>
             </div>
           </div>
 
@@ -121,7 +106,7 @@ const ConfirmTourPage = () => {
               Hủy
             </button>
             <button className="btn-confirm-payment" onClick={handleConfirmPayment}>
-              Xác nhận thanh toán
+              Chọn cách thanh toán
             </button>
           </div>
         </div>

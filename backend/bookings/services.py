@@ -1,0 +1,152 @@
+"""Nghiệp vụ đặt tour (dùng chung cho API báo giá và API đặt tour).
+
+Quy tắc:
+1. Nhóm tuổi của hành khách tính theo TUỔI TẠI NGÀY KHỞI HÀNH (bảng nhom_tuoi).
+2. Đơn giá = giá người lớn của đợt khởi hành x ty_le_gia% của nhóm.
+3. Số chỗ cần = số hành khách thuộc nhóm có chiem_cho = TRUE (em bé không chiếm chỗ).
+4. Phải có >= 1 người lớn; số em bé <= số người lớn (mỗi em bé đi kèm 1 người lớn).
+5. Chỉ đặt được đợt MO_BAN, chưa khởi hành, tour DANG_BAN, còn đủ chỗ.
+6. Khi đặt thật: khoá dòng lich_khoi_hanh (SELECT ... FOR UPDATE) trong 1 transaction
+   rồi mới kiểm tra + cộng so_cho_da_dat -> 2 người đặt cùng lúc không thể bán quá chỗ.
+"""
+
+from datetime import timedelta
+from decimal import ROUND_HALF_UP, Decimal
+
+from django.db import transaction
+from django.db.models import F
+from django.utils import timezone
+from rest_framework.exceptions import ValidationError
+
+from tours.models import LichKhoiHanh
+
+from .models import DonDatTour, HanhKhach, NhomTuoi, ThamSo
+
+SO_KHACH_TOI_DA = 20
+
+
+def tinh_tuoi(ngay_sinh, tai_ngay):
+    return tai_ngay.year - ngay_sinh.year - (
+        (tai_ngay.month, tai_ngay.day) < (ngay_sinh.month, ngay_sinh.day)
+    )
+
+
+def tim_nhom(tuoi, cac_nhom):
+    for nhom in cac_nhom:
+        if nhom.tuoi_tu <= tuoi <= nhom.tuoi_den:
+            return nhom
+    return None
+
+
+def lay_lich_mo_ban(ma_lkh, khoa_dong=False):
+    qs = LichKhoiHanh.objects.select_related("tour")
+    if khoa_dong:
+        qs = qs.select_for_update()  # khoá dòng tới khi transaction kết thúc
+    lkh = qs.filter(pk=ma_lkh).first()
+    if lkh is None:
+        raise ValidationError({"lich_khoi_hanh": "Không tìm thấy ngày khởi hành này."})
+    if lkh.trang_thai != LichKhoiHanh.TrangThai.MO_BAN or lkh.tour.trang_thai != "DANG_BAN":
+        raise ValidationError({"lich_khoi_hanh": "Ngày khởi hành này hiện không mở bán."})
+    if lkh.ngay_khoi_hanh <= timezone.localdate():
+        raise ValidationError({"lich_khoi_hanh": "Ngày khởi hành đã qua, vui lòng chọn ngày khác."})
+    return lkh
+
+
+def bao_gia(lkh, hanh_khach):
+    """Tính giá cho danh sách hành khách [{ho_ten, ngay_sinh, ...}] -> dict chi tiết."""
+    if not hanh_khach:
+        raise ValidationError({"hanh_khach": "Cần ít nhất 1 hành khách."})
+    if len(hanh_khach) > SO_KHACH_TOI_DA:
+        raise ValidationError({"hanh_khach": f"Mỗi đơn tối đa {SO_KHACH_TOI_DA} hành khách."})
+
+    cac_nhom = list(NhomTuoi.objects.all())
+    hom_nay = timezone.localdate()
+    chi_tiet, dem = [], {"nguoi_lon": 0, "tre_em": 0, "em_be": 0}
+    so_cho_can, tong = 0, Decimal(0)
+
+    for i, hk in enumerate(hanh_khach, start=1):
+        if hk["ngay_sinh"] > hom_nay:
+            raise ValidationError({"hanh_khach": f"Hành khách {i}: ngày sinh không hợp lệ."})
+        tuoi = tinh_tuoi(hk["ngay_sinh"], lkh.ngay_khoi_hanh)
+        nhom = tim_nhom(tuoi, cac_nhom)
+        if nhom is None:
+            loi = f"Hành khách {i}: tuổi {tuoi} không thuộc nhóm nào."
+            raise ValidationError({"hanh_khach": loi})
+        don_gia = (lkh.gia_nguoi_lon * nhom.ty_le_gia / 100).quantize(
+            Decimal(1), rounding=ROUND_HALF_UP
+        )
+        if nhom.ty_le_gia >= 100:
+            dem["nguoi_lon"] += 1
+        elif nhom.chiem_cho:
+            dem["tre_em"] += 1
+        else:
+            dem["em_be"] += 1
+        so_cho_can += 1 if nhom.chiem_cho else 0
+        tong += don_gia
+        chi_tiet.append({**hk, "nhom": nhom, "tuoi": tuoi, "don_gia": don_gia})
+
+    if dem["nguoi_lon"] < 1:
+        raise ValidationError({"hanh_khach": "Mỗi đơn cần ít nhất 1 người lớn (từ 12 tuổi)."})
+    if dem["em_be"] > dem["nguoi_lon"]:
+        raise ValidationError({"hanh_khach": "Mỗi em bé phải đi kèm 1 người lớn."})
+
+    return {
+        "chi_tiet": chi_tiet,
+        "so_nguoi_lon": dem["nguoi_lon"],
+        "so_tre_em": dem["tre_em"],
+        "so_em_be": dem["em_be"],
+        "so_cho_can": so_cho_can,
+        "tong_tien": tong,
+    }
+
+
+def han_giu_cho(phuong_thuc, luc):
+    if phuong_thuc == DonDatTour.PhuongThuc.VNPAY:
+        return luc + timedelta(minutes=ThamSo.lay_so("GIU_CHO_VNPAY_PHUT", 30))
+    if phuong_thuc == DonDatTour.PhuongThuc.CHUYEN_KHOAN:
+        return luc + timedelta(hours=ThamSo.lay_so("GIU_CHO_CHUYEN_KHOAN_GIO", 24))
+    return luc + timedelta(hours=ThamSo.lay_so("GIU_CHO_VAN_PHONG_GIO", 48))
+
+
+@transaction.atomic
+def dat_tour(tai_khoan, data):
+    """Tạo đơn + hành khách và giữ chỗ. Trả về DonDatTour."""
+    lkh = lay_lich_mo_ban(data["lich_khoi_hanh"], khoa_dong=True)
+    gia = bao_gia(lkh, data["hanh_khach"])
+    if gia["so_cho_can"] > lkh.con_cho:
+        loi = f"Chỉ còn {lkh.con_cho} chỗ, không đủ cho {gia['so_cho_can']} khách."
+        raise ValidationError({"lich_khoi_hanh": loi})
+
+    bay_gio = timezone.now()
+    don = DonDatTour.objects.create(
+        tai_khoan=tai_khoan,
+        lich_khoi_hanh=lkh,
+        ho_ten_lien_he=data["ho_ten_lien_he"],
+        sdt_lien_he=data["sdt_lien_he"],
+        email_lien_he=data["email_lien_he"],
+        so_nguoi_lon=gia["so_nguoi_lon"],
+        so_tre_em=gia["so_tre_em"],
+        so_em_be=gia["so_em_be"],
+        tong_tien=gia["tong_tien"],
+        phuong_thuc_tt=data["phuong_thuc_tt"],
+        ngay_dat=bay_gio,
+        han_giu_cho=han_giu_cho(data["phuong_thuc_tt"], bay_gio),
+        ghi_chu=data.get("ghi_chu") or None,
+    )
+    HanhKhach.objects.bulk_create(
+        HanhKhach(
+            don=don,
+            ho_ten=hk["ho_ten"],
+            ngay_sinh=hk["ngay_sinh"],
+            gioi_tinh=hk.get("gioi_tinh") or None,
+            so_dien_thoai=hk.get("so_dien_thoai") or None,
+            nhom=hk["nhom"],
+            don_gia=hk["don_gia"],
+        )
+        for hk in gia["chi_tiet"]
+    )
+    # Cộng số chỗ ngay trong CSDL (F-expression), không đọc-rồi-ghi ở Python
+    LichKhoiHanh.objects.filter(pk=lkh.pk).update(
+        so_cho_da_dat=F("so_cho_da_dat") + gia["so_cho_can"]
+    )
+    return don
