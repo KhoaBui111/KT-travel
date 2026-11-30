@@ -171,6 +171,10 @@ const AddTourPage = ({ isEdit = false }) => {
   // Xử lý submit form
   const handleSubmit = async (e) => {
     e.preventDefault();
+    // Đã chọn ngày ở ô lịch nhưng chưa bấm "Thêm ngày" -> vẫn lưu ngày đó
+    const dates = newDate && !formData.dates.includes(newDate)
+      ? [...formData.dates, newDate].sort()
+      : formData.dates;
     const payload = {
       name: formData.name,
       price: Number(formData.price),
@@ -179,7 +183,7 @@ const AddTourPage = ({ isEdit = false }) => {
       airline: formData.airline,
       description: formData.description,
       highlights: formData.highlights.split('\n').map(s => s.trim()).filter(Boolean),
-      dates: formData.dates,
+      dates,
       ...(formData.seats ? { seats: Number(formData.seats) } : {}),
       gallery: formData.gallery
     };
@@ -194,7 +198,9 @@ const AddTourPage = ({ isEdit = false }) => {
       alert(isEditMode ? 'Cập nhật tour thành công!' : 'Thêm tour thành công!');
       navigate('/admin/tours');
     } catch (err) {
-      setErrors(errorMessages(err)); // ví dụ: price: Giá tour tối thiểu là 100.000 Đ.
+      const msgs = errorMessages(err); // ví dụ: price: Giá tour tối thiểu là 100.000 Đ.
+      setErrors(msgs);
+      alert('Lưu tour không thành công:\n' + msgs.join('\n')); // để không bị "bấm mà không thấy gì"
     } finally {
       setSaving(false);
     }
