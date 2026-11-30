@@ -7,12 +7,14 @@
 const API_URL =
   process.env.REACT_APP_API_URL || 'https://kt-travel.onrender.com/api';
 
-async function request(path, body) {
+async function request(path, body, token) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`; // gửi kèm token khi cần đăng nhập
   let res;
   try {
     res = await fetch(`${API_URL}${path}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(body),
     });
   } catch {
@@ -55,4 +57,17 @@ export async function login(email, matKhau) {
   localStorage.setItem('userRole', role);
   window.dispatchEvent(new Event('authChange'));
   return { ...tk, role };
+}
+
+// Đổi mật khẩu của tài khoản đang đăng nhập (cần token)
+export function changePassword(matKhauCu, matKhauMoi) {
+  const token = localStorage.getItem('authToken');
+  if (!token) {
+    return Promise.reject(new Error('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.'));
+  }
+  return request(
+    '/auth/change-password/',
+    { mat_khau_cu: matKhauCu, mat_khau_moi: matKhauMoi },
+    token
+  );
 }

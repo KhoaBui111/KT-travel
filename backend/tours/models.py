@@ -1,25 +1,101 @@
+"""Tour và Lịch khởi hành, dùng đúng 2 bảng `tour` và `lich_khoi_hanh` trong thiết kế CSDL.
+
+(Bảng cũ `tours_tour` không còn dùng; dữ liệu đã được chép sang bảng `tour`
+bằng migration 0005_chep_du_lieu_tour_cu.)
+"""
+
 from django.db import models
+from django.db.models import F, Q
 
 
 class Tour(models.Model):
-    name = models.CharField(max_length=200)
-    price = models.PositiveIntegerField()
-    duration = models.CharField(max_length=50)
-    departure = models.CharField(max_length=100)
-    # Hãng / phương tiện (VD: VietJet, Vietnam Airlines, Xe khách)
-    airline = models.CharField(max_length=100, blank=True, default="")
-    # Lịch trình / mô tả chi tiết
-    description = models.TextField(blank=True, default="")
-    # Điểm nổi bật: danh sách chuỗi
-    highlights = models.JSONField(blank=True, default=list)
-    # Ngày khởi hành: danh sách chuỗi "YYYY-MM-DD"
-    dates = models.JSONField(blank=True, default=list)
-    # Hình ảnh: danh sách URL hoặc data URL (base64); ảnh đầu tiên là ảnh đại diện
-    gallery = models.JSONField(blank=True, default=list)
-    created_at = models.DateTimeField(auto_now_add=True)
+    class TrangThai(models.TextChoices):
+        DANG_BAN = "DANG_BAN", "Đang bán"
+        NGUNG_BAN = "NGUNG_BAN", "Ngừng bán"
+
+    ma_tour = models.AutoField(primary_key=True)
+    ten_tour = models.CharField(max_length=200)
+    diem_khoi_hanh = models.CharField(max_length=100)
+    diem_den = models.CharField(max_length=100)
+    so_ngay = models.SmallIntegerField()
+    so_dem = models.SmallIntegerField()
+    phuong_tien = models.CharField(max_length=100, null=True, blank=True)
+    mo_ta = models.TextField(null=True, blank=True)
+    hinh_anh = models.TextField(null=True, blank=True)  # ảnh đại diện (URL)
+    gia_co_ban = models.DecimalField(max_digits=14, decimal_places=0)
+    phu_thu_phong_don = models.DecimalField(max_digits=14, decimal_places=0, default=0)
+    trang_thai = models.CharField(
+        max_length=20, choices=TrangThai.choices, default=TrangThai.DANG_BAN
+    )
+    # 3 cột bổ sung cho giao diện web (thêm ở migration 0004)
+    diem_noi_bat = models.JSONField(default=list, blank=True)  # danh sách chuỗi
+    thu_vien_anh = models.JSONField(default=list, blank=True)  # danh sách URL / data URL
+    ngay_tao = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["-created_at"]
+        db_table = "tour"
+        ordering = ["-ngay_tao", "-ma_tour"]
+        constraints = [
+            models.CheckConstraint(condition=Q(so_ngay__gte=1), name="tour_so_ngay_hop_le"),
+            models.CheckConstraint(
+                condition=Q(so_dem__gte=F("so_ngay") - 1, so_dem__lte=F("so_ngay")),
+                name="tour_so_dem_hop_le",
+            ),
+        ]
 
     def __str__(self):
-        return self.name
+        return self.ten_tour
+
+
+class LichKhoiHanh(models.Model):
+    """Một đợt khởi hành cụ thể của tour; số chỗ còn lại = tong_so_cho - so_cho_da_dat."""
+
+    class TrangThai(models.TextChoices):
+        MO_BAN = "MO_BAN", "Mở bán"
+        DA_DONG = "DA_DONG", "Đã đóng"
+        DA_HUY = "DA_HUY", "Đã huỷ"
+
+    class LoaiNgay(models.TextChoices):
+        THUONG = "THUONG", "Ngày thường"
+        LE_TET = "LE_TET", "Lễ, Tết"
+
+    ma_lkh = models.AutoField(primary_key=True)
+    ngay_khoi_hanh = models.DateField()
+    ngay_ket_thuc = models.DateField()
+    gio_tap_trung = models.TimeField(null=True, blank=True)
+    diem_tap_trung = models.CharField(max_length=255, null=True, blank=True)
+    gia_nguoi_lon = models.DecimalField(max_digits=14, decimal_places=0)
+    tong_so_cho = models.IntegerField()
+    so_cho_da_dat = models.IntegerField(default=0)
+    loai_ngay = models.CharField(
+        max_length=20, choices=LoaiNgay.choices, default=LoaiNgay.THUONG
+    )
+    trang_thai = models.CharField(
+        max_length=20, choices=TrangThai.choices, default=TrangThai.MO_BAN
+    )
+    tour = models.ForeignKey(
+        Tour,
+        on_delete=models.PROTECT,  # = ON DELETE RESTRICT trong CSDL
+        db_column="ma_tour",
+        related_name="lich_khoi_hanh",
+    )
+
+    class Meta:
+        db_table = "lich_khoi_hanh"
+        ordering = ["ngay_khoi_hanh"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(ngay_ket_thuc__gte=F("ngay_khoi_hanh")), name="lkh_ngay_hop_le"
+            ),
+            models.CheckConstraint(
+                condition=Q(so_cho_da_dat__gte=0, so_cho_da_dat__lte=F("tong_so_cho")),
+                name="lkh_khong_vuot_so_cho",
+            ),
+        ]
+
+    @property
+    def con_cho(self):
+        return self.tong_so_cho - self.so_cho_da_dat
+
+    def __str__(self):
+        return f"{self.tour} - {self.ngay_khoi_hanh}"

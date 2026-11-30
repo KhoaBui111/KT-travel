@@ -164,15 +164,27 @@ const TourDetailPage = () => {
                 {tour.dates.length === 0 && (
                   <span className="people-note">Liên hệ để chọn ngày khởi hành</span>
                 )}
-                {tour.dates.map((date, index) => (
-                  <button
-                    key={index}
-                    className={`date-btn ${index === selectedDate ? 'active' : ''}`}
-                    onClick={() => setSelectedDate(index)}
-                  >
-                    {date}
-                  </button>
-                ))}
+                {tour.dates.map((date, index) => {
+                  // Số chỗ còn lại của ngày này (từ bảng lich_khoi_hanh)
+                  const conCho = tour.departures[index]?.seats_left;
+                  const hetCho = conCho === 0;
+                  return (
+                    <button
+                      key={index}
+                      className={`date-btn ${index === selectedDate ? 'active' : ''}`}
+                      onClick={() => setSelectedDate(index)}
+                      disabled={hetCho}
+                      title={hetCho ? 'Đã hết chỗ' : undefined}
+                    >
+                      {date}
+                      {conCho !== undefined && (
+                        <small style={{ display: 'block', fontSize: '0.75em', opacity: 0.8 }}>
+                          {hetCho ? 'Hết chỗ' : `Còn ${conCho} chỗ`}
+                        </small>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

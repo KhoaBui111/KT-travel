@@ -73,3 +73,24 @@ class ThongTinTaiKhoanSerializer(serializers.ModelSerializer):
         model = TaiKhoan
         fields = ["ma_tk", "email", "ho_ten", "so_dien_thoai", "vai_tro", "trang_thai", "ngay_tao"]
         read_only_fields = fields
+
+
+class DoiMatKhauSerializer(serializers.Serializer):
+    mat_khau_cu = serializers.CharField(write_only=True)
+    mat_khau_moi = serializers.CharField(write_only=True, min_length=8, max_length=128)
+
+    def validate_mat_khau_cu(self, value):
+        if not self.context["request"].user.kiem_tra_mat_khau(value):
+            raise serializers.ValidationError("Mật khẩu hiện tại không chính xác.")
+        return value
+
+    def validate(self, attrs):
+        if attrs["mat_khau_moi"] == attrs["mat_khau_cu"]:
+            raise serializers.ValidationError(
+                {"mat_khau_moi": "Mật khẩu mới không được trùng mật khẩu hiện tại."}
+            )
+        try:
+            validate_password(attrs["mat_khau_moi"])
+        except DjangoValidationError as loi:
+            raise serializers.ValidationError({"mat_khau_moi": list(loi.messages)}) from loi
+        return attrs

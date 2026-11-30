@@ -1,6 +1,6 @@
 """Đọc header "Authorization: Bearer <token>" để biết ai đang gọi API."""
 
-from rest_framework import authentication, exceptions
+from rest_framework import authentication, exceptions, permissions
 
 from .models import TaiKhoan
 from .token import doc_token
@@ -25,3 +25,27 @@ class TokenTaiKhoan(authentication.BaseAuthentication):
 
     def authenticate_header(self, request):
         return self.keyword  # để DRF trả 401 thay vì 403 khi thiếu token
+
+
+class DaDangNhap(permissions.IsAuthenticated):
+    """Giống IsAuthenticated nhưng báo lỗi bằng tiếng Việt."""
+
+    message = "Bạn cần đăng nhập để thực hiện thao tác này."
+
+    def has_permission(self, request, view):
+        if not super().has_permission(request, view):
+            raise exceptions.NotAuthenticated(self.message)
+        return True
+
+
+class LaQuanTriHoacChiDoc(permissions.BasePermission):
+    """GET/HEAD/OPTIONS: ai cũng được. Thêm/sửa/xoá: phải đăng nhập bằng tài khoản QUAN_TRI."""
+
+    def has_permission(self, request, view):
+        if request.method in permissions.SAFE_METHODS:
+            return True
+        if not getattr(request.user, "is_authenticated", False):
+            raise exceptions.NotAuthenticated("Bạn cần đăng nhập bằng tài khoản quản trị.")
+        if getattr(request.user, "vai_tro", None) != "QUAN_TRI":
+            raise exceptions.PermissionDenied("Chỉ quản trị viên mới được thực hiện thao tác này.")
+        return True

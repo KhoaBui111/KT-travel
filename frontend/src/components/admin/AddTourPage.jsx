@@ -50,6 +50,7 @@ const AddTourPage = ({ isEdit = false }) => {
     highlights: '',   // mỗi dòng 1 điểm nổi bật
     gallery: [],      // URL hoặc data URL
     dates: [],        // 'YYYY-MM-DD'
+    seats: '',        // số chỗ cho các ngày khởi hành mới thêm (trống = 30)
     duration: '',
     airline: '',
     departure: '',
@@ -75,7 +76,8 @@ const AddTourPage = ({ isEdit = false }) => {
             duration: tour.duration || '',
             airline: tour.airline || '',
             departure: tour.departure || '',
-            price: tour.price ? String(tour.price) : ''
+            price: tour.price ? String(tour.price) : '',
+            seats: ''
           });
         })
         .catch((err) => setErrors(errorMessages(err)));
@@ -178,6 +180,7 @@ const AddTourPage = ({ isEdit = false }) => {
       description: formData.description,
       highlights: formData.highlights.split('\n').map(s => s.trim()).filter(Boolean),
       dates: formData.dates,
+      ...(formData.seats ? { seats: Number(formData.seats) } : {}),
       gallery: formData.gallery
     };
     setSaving(true);
@@ -345,6 +348,17 @@ const AddTourPage = ({ isEdit = false }) => {
                 <FiPlus size={16} /> Thêm ngày
               </button>
             </div>
+            <input
+              type="number"
+              name="seats"
+              min="1"
+              max="500"
+              value={formData.seats}
+              onChange={handleChange}
+              placeholder="Số chỗ cho mỗi ngày mới thêm (để trống = 30 chỗ)"
+              className="form-input"
+              style={{ marginTop: 8 }}
+            />
             {formData.dates.length > 0 ? (
               <div className="date-chips">
                 {formData.dates.map((date) => (

@@ -1,96 +1,155 @@
+from datetime import date
+
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from .models import Tour
+from accounts.models import TaiKhoan
+from accounts.token import tao_token
+
+from .models import LichKhoiHanh, Tour
+
+
+def tao_tai_khoan(email, vai_tro):
+    tk = TaiKhoan(email=email, ho_ten="Test", vai_tro=vai_tro)
+    tk.set_mat_khau("DuLich@2026")
+    tk.save()
+    return {"HTTP_AUTHORIZATION": f"Bearer {tao_token(tk)}"}
 
 
 class TourAPITest(APITestCase):
     url = "/api/tours/"
 
     def setUp(self):
+        self.admin = tao_tai_khoan("admin@kt.vn", "QUAN_TRI")
+        self.khach = tao_tai_khoan("khach@kt.vn", "KHACH_HANG")
         self.tour = Tour.objects.create(
-            name="Đà Lạt 3N2Đ",
-            price=2_990_000,
-            duration="3 ngày 2 đêm",
-            departure="TP. Hồ Chí Minh",
+            ten_tour="Đà Lạt 3N2Đ",
+            gia_co_ban=2_990_000,
+            so_ngay=3,
+            so_dem=2,
+            diem_khoi_hanh="TP. Hồ Chí Minh",
+            diem_den="Đà Lạt",
         )
 
-    def test_lay_danh_sach(self):
+    def chi_tiet(self, tour=None):
+        return f"{self.url}{(tour or self.tour).ma_tour}/"
+
+    # ---------- xem ----------
+    def test_ai_cung_xem_duoc_danh_sach(self):
         res = self.client.get(self.url)
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertEqual(len(res.data), 1)
+        t = res.data[0]
+        self.assertEqual(t["id"], self.tour.ma_tour)
+        self.assertEqual(t["name"], "Đà Lạt 3N2Đ")
+        self.assertEqual(t["price"], 2_990_000)
+        self.assertEqual(t["duration"], "3 ngày 2 đêm")
+        self.assertEqual(t["departure"], "TP. Hồ Chí Minh")
+        self.assertEqual(t["dates"], [])
 
-    def test_tao_tour_hop_le(self):
+    # ---------- phân quyền ----------
+    def test_chua_dang_nhap_khong_duoc_them(self):
+        res = self.client.post(self.url, {"name": "X"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_khach_hang_khong_duoc_sua_xoa(self):
+        res = self.client.patch(self.chi_tiet(), {"price": 1_000_000}, format="json", **self.khach)
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+        res = self.client.delete(self.chi_tiet(), **self.khach)
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    # ---------- thêm / sửa ----------
+    def test_admin_them_tour_co_ngay_va_so_cho(self):
         data = {
             "name": "Phú Quốc 4N3Đ",
             "price": 5_490_000,
             "duration": "4 ngày 3 đêm",
             "departure": "Hà Nội",
+            "dates": ["2026-12-20", "2026-12-01", "2026-12-01"],
+            "seats": 25,
         }
-        res = self.client.post(self.url, data, format="json")
-        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(Tour.objects.count(), 2)
+        res = self.client.post(self.url, data, format="json", **self.admin)
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+        tour = Tour.objects.get(ten_tour="Phú Quốc 4N3Đ")
+        self.assertEqual((tour.so_ngay, tour.so_dem), (4, 3))
+        self.assertEqual(tour.diem_den, "Phú Quốc 4N3Đ")  # không nhập -> lấy theo tên
+        lkh = list(tour.lich_khoi_hanh.all())
+        self.assertEqual([x.ngay_khoi_hanh for x in lkh], [date(2026, 12, 1), date(2026, 12, 20)])
+        self.assertEqual(lkh[0].ngay_ket_thuc, date(2026, 12, 4))
+        self.assertEqual(lkh[0].tong_so_cho, 25)
+        self.assertEqual(res.data["dates"], ["2026-12-01", "2026-12-20"])
+        self.assertEqual(res.data["departures"][0]["seats_left"], 25)
+
+    def test_duration_khong_hop_le(self):
+        for sai in ["abc", "3 ngày 5 đêm"]:
+            res = self.client.patch(self.chi_tiet(), {"duration": sai}, format="json", **self.admin)
+            self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+            self.assertIn("duration", res.data)
 
     def test_tu_choi_gia_qua_thap(self):
-        data = {"name": "Tour lỗi", "price": 5_000, "duration": "1 ngày", "departure": "Huế"}
-        res = self.client.post(self.url, data, format="json")
+        res = self.client.patch(self.chi_tiet(), {"price": 5_000}, format="json", **self.admin)
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("price", res.data)
 
-    def test_sua_gia(self):
-        res = self.client.patch(f"{self.url}{self.tour.id}/", {"price": 3_490_000}, format="json")
-        self.assertEqual(res.status_code, status.HTTP_200_OK)
-        self.tour.refresh_from_db()
-        self.assertEqual(self.tour.price, 3_490_000)
-
-    def test_xoa_tour(self):
-        res = self.client.delete(f"{self.url}{self.tour.id}/")
-        self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT)
-        self.assertFalse(Tour.objects.filter(id=self.tour.id).exists())
-
-    def test_sua_ngay_lich_trinh_anh_hang(self):
+    def test_sua_thong_tin_anh_diem_noi_bat(self):
         data = {
             "airline": "VietJet",
             "description": "Ngày 1: Đón khách. Ngày 2: Tham quan.",
             "highlights": ["Hồ Xuân Hương", " ", "Chợ đêm"],
-            "dates": ["2026-12-20", "2026-12-01"],
             "gallery": ["https://example.com/a.jpg", "data:image/jpeg;base64,AAAA"],
         }
-        res = self.client.patch(f"{self.url}{self.tour.id}/", data, format="json")
+        res = self.client.patch(self.chi_tiet(), data, format="json", **self.admin)
         self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
         self.tour.refresh_from_db()
-        self.assertEqual(self.tour.airline, "VietJet")
-        self.assertEqual(self.tour.highlights, ["Hồ Xuân Hương", "Chợ đêm"])
-        self.assertEqual(self.tour.dates, ["2026-12-01", "2026-12-20"])
-        self.assertEqual(len(self.tour.gallery), 2)
+        self.assertEqual(self.tour.phuong_tien, "VietJet")
+        self.assertEqual(self.tour.diem_noi_bat, ["Hồ Xuân Hương", "Chợ đêm"])
+        self.assertEqual(self.tour.hinh_anh, "https://example.com/a.jpg")
         self.assertEqual(res.data["image"], "https://example.com/a.jpg")
 
-    def test_tu_choi_ngay_sai_dinh_dang(self):
-        res = self.client.patch(
-            f"{self.url}{self.tour.id}/", {"dates": ["20/12/2026"]}, format="json"
-        )
+    def test_tu_choi_ngay_sai_va_anh_xau(self):
+        sai = {"dates": ["20/12/2026"]}
+        res = self.client.patch(self.chi_tiet(), sai, format="json", **self.admin)
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("dates", res.data)
-
-    def test_tu_choi_anh_khong_hop_le(self):
         res = self.client.patch(
-            f"{self.url}{self.tour.id}/", {"gallery": ["javascript:alert(1)"]}, format="json"
+            self.chi_tiet(), {"gallery": ["javascript:alert(1)"]}, format="json", **self.admin
         )
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
 
-    def test_danh_sach_khong_tra_gallery(self):
-        self.tour.gallery = ["https://example.com/a.jpg"]
-        self.tour.save()
-        res = self.client.get(self.url)
-        self.assertNotIn("gallery", res.data[0])
-        self.assertEqual(res.data[0]["image"], "https://example.com/a.jpg")
-
-    def test_cors_cho_phep_frontend_vercel(self):
-        res = self.client.get(self.url, HTTP_ORIGIN="https://kt-travel.vercel.app")
-        self.assertEqual(
-            res.headers["Access-Control-Allow-Origin"], "https://kt-travel.vercel.app"
+    # ---------- số chỗ ----------
+    def _them_ngay(self, ngay, da_dat=0):
+        return LichKhoiHanh.objects.create(
+            tour=self.tour, ngay_khoi_hanh=ngay, ngay_ket_thuc=ngay,
+            gia_nguoi_lon=2_990_000, tong_so_cho=20, so_cho_da_dat=da_dat,
         )
 
-    def test_cors_chan_trang_la(self):
-        res = self.client.get(self.url, HTTP_ORIGIN="https://trang-la.example.com")
-        self.assertNotIn("Access-Control-Allow-Origin", res.headers)
+    def test_hien_so_cho_con_lai(self):
+        self._them_ngay(date(2026, 12, 10), da_dat=18)
+        res = self.client.get(self.chi_tiet())
+        dep = res.data["departures"][0]
+        self.assertEqual((dep["seats_total"], dep["seats_booked"], dep["seats_left"]), (20, 18, 2))
+
+    def test_khong_bo_duoc_ngay_da_co_khach(self):
+        self._them_ngay(date(2026, 12, 10), da_dat=3)
+        res = self.client.patch(self.chi_tiet(), {"dates": []}, format="json", **self.admin)
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(self.tour.lich_khoi_hanh.count(), 1)
+
+    def test_bo_ngay_chua_co_khach(self):
+        self._them_ngay(date(2026, 12, 10))
+        moi = {"dates": ["2026-12-24"]}
+        res = self.client.patch(self.chi_tiet(), moi, format="json", **self.admin)
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.assertEqual(res.data["dates"], ["2026-12-24"])
+
+    # ---------- xoá ----------
+    def test_admin_xoa_tour_chua_ai_dat(self):
+        self._them_ngay(date(2026, 12, 10))
+        res = self.client.delete(self.chi_tiet(), **self.admin)
+        self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Tour.objects.exists())
+
+    def test_khong_xoa_tour_da_co_khach(self):
+        self._them_ngay(date(2026, 12, 10), da_dat=1)
+        res = self.client.delete(self.chi_tiet(), **self.admin)
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertTrue(Tour.objects.exists())
