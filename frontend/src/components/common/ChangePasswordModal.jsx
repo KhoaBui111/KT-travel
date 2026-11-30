@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { FiX, FiEye, FiEyeOff, FiLock, FiCheckCircle } from 'react-icons/fi';
-import { users } from '../../data/mockData';
+import { changePassword } from '../../services/authService';
 import './ChangePasswordModal.css';
 
 /**
  * ChangePasswordModal - Modal popup đổi mật khẩu cho người dùng và admin
- * Hỗ trợ xác thực mật khẩu hiện tại, kiểm tra tính hợp lệ và lưu vào localStorage
+ * Gửi mật khẩu hiện tại + mật khẩu mới lên Backend API (/api/auth/change-password/);
+ * backend kiểm tra mật khẩu cũ, độ mạnh mật khẩu mới, rồi băm và lưu vào bảng tai_khoan
  */
 const ChangePasswordModal = ({ isOpen, onClose }) => {
   const [currentPassword, setCurrentPassword] = useState('');
@@ -18,6 +19,7 @@ const ChangePasswordModal = ({ isOpen, onClose }) => {
 
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [loading, setLoading] = useState(false);
 
   // Reset form khi đóng/mở modal
   useEffect(() => {
@@ -35,130 +37,39 @@ const ChangePasswordModal = ({ isOpen, onClose }) => {
 
   if (!isOpen) return null;
 
-  // Xử lý xác thực và cập nhật mật khẩu
-  const handleSubmit = (e) => {
+  // Kiểm tra nhanh ở trình duyệt, rồi gửi lên backend để đổi thật
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setSuccess('');
 
-    const userEmail = (localStorage.getItem('userEmail') || '').trim().toLowerCase();
-
-    if (!userEmail) {
-      setError('Không tìm thấy thông tin phiên đăng nhập. Vui lòng đăng nhập lại!');
-      return;
-    }
-
-    // 1. Kiểm tra các trường không được để trống
-    if (!currentPassword.trim() || !newPassword.trim() || !confirmPassword.trim()) {
+    if (!currentPassword || !newPassword || !confirmPassword) {
       setError('Vui lòng nhập đầy đủ tất cả các trường thông tin!');
       return;
     }
-
-    // 2. Kiểm tra độ dài mật khẩu mới tối thiểu 6 ký tự
-    if (newPassword.length < 6) {
-      setError('Mật khẩu mới phải có tối thiểu 6 ký tự!');
+    if (newPassword.length < 8) {
+      setError('Mật khẩu mới phải có tối thiểu 8 ký tự!');
       return;
     }
-
-    // 3. Kiểm tra mật khẩu mới không được trùng mật khẩu cũ
     if (newPassword === currentPassword) {
       setError('Mật khẩu mới không được trùng với mật khẩu hiện tại!');
       return;
     }
-
-    // 4. Kiểm tra mật khẩu mới và xác nhận mật khẩu mới phải khớp nhau
     if (newPassword !== confirmPassword) {
       setError('Mật khẩu mới và xác nhận mật khẩu không khớp!');
       return;
     }
 
-    // 5. Kiểm tra mật khẩu hiện tại
-    let validCurrentPassword = null;
-
-    if (userEmail === 'buisolodmid@gmail.com') {
-      // Đối với tài khoản Admin chính thức
-      const managedUsers = JSON.parse(localStorage.getItem('managedUsers') || 'null');
-      const managedAdmin = (managedUsers || []).find(
-        (u) => u.email?.toLowerCase() === 'buisolodmid@gmail.com'
-      );
-      validCurrentPassword = managedAdmin?.password || '676767';
-    } else {
-      // Đối với tài khoản người dùng thông thường
-      const rawManaged = JSON.parse(localStorage.getItem('managedUsers') || 'null');
-      const rawRegistered = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
-      const allUsers = [
-        ...(rawManaged || users),
-        ...rawRegistered.filter(
-          (r) => !(rawManaged || users).some((b) => b.email?.toLowerCase() === r.email?.toLowerCase())
-        )
-      ];
-
-      const currentUser = allUsers.find(
-        (u) => u.email && u.email.toLowerCase() === userEmail
-      );
-
-      if (currentUser) {
-        validCurrentPassword = currentUser.password;
-      }
-    }
-
-    // So khớp mật khẩu hiện tại
-    if (validCurrentPassword !== null && currentPassword !== validCurrentPassword) {
-      setError('Mật khẩu hiện tại không chính xác!');
-      return;
-    }
-
-    // 6. Cập nhật mật khẩu mới vào localStorage (managedUsers & registeredUsers)
+    setLoading(true);
     try {
-      // Cập nhật managedUsers
-      const rawManaged = localStorage.getItem('managedUsers');
-      let managedUsers = rawManaged ? JSON.parse(rawManaged) : [...users];
-      const managedIdx = managedUsers.findIndex(
-        (u) => u.email?.toLowerCase() === userEmail
-      );
-
-      if (managedIdx !== -1) {
-        managedUsers[managedIdx].password = newPassword;
-      } else {
-        managedUsers.push({
-          id: Date.now(),
-          email: userEmail,
-          password: newPassword,
-          name: localStorage.getItem('userName') || 'Người dùng',
-          role: localStorage.getItem('userRole') || 'user',
-          status: 'active'
-        });
-      }
-      localStorage.setItem('managedUsers', JSON.stringify(managedUsers));
-
-      // Cập nhật registeredUsers
-      const rawRegistered = localStorage.getItem('registeredUsers');
-      if (rawRegistered) {
-        let registeredUsers = JSON.parse(rawRegistered);
-        const regIdx = registeredUsers.findIndex(
-          (u) => u.email?.toLowerCase() === userEmail
-        );
-        if (regIdx !== -1) {
-          registeredUsers[regIdx].password = newPassword;
-          localStorage.setItem('registeredUsers', JSON.stringify(registeredUsers));
-        }
-      }
-
-      /* ==========================================================================
-         LƯU Ý: Sau này khi tích hợp Backend API, chỉ cần thay thế logic trên bằng:
-         // await axios.post('/api/auth/change-password', { currentPassword, newPassword });
-         ========================================================================== */
-
-      setSuccess('Đổi mật khẩu thành công! Mật khẩu mới đã được lưu.');
-      alert('✅ Đổi mật khẩu thành công! Mật khẩu mới đã được lưu.');
-
-      // Tự động đóng modal sau khi thành công
-      setTimeout(() => {
-        onClose();
-      }, 300);
+      // Backend kiểm tra mật khẩu hiện tại + độ mạnh mật khẩu mới, rồi băm và lưu
+      await changePassword(currentPassword, newPassword);
+      setSuccess('Đổi mật khẩu thành công! Lần đăng nhập sau hãy dùng mật khẩu mới.');
+      setTimeout(() => onClose(), 1500);
     } catch (err) {
-      console.error('Lỗi khi cập nhật mật khẩu:', err);
-      setError('Đã xảy ra lỗi trong quá trình lưu mật khẩu. Vui lòng thử lại!');
+      setError(err.message); // vd: "Mật khẩu hiện tại không chính xác."
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -240,7 +151,7 @@ const ChangePasswordModal = ({ isOpen, onClose }) => {
               <input
                 id="newPassword"
                 type={showNewPassword ? 'text' : 'password'}
-                placeholder="Tối thiểu 6 ký tự"
+                placeholder="Tối thiểu 8 ký tự, có chữ và số"
                 className="change-password-input"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
@@ -297,8 +208,9 @@ const ChangePasswordModal = ({ isOpen, onClose }) => {
             <button
               type="submit"
               className="change-password-btn submit-btn"
+              disabled={loading}
             >
-              Cập nhật mật khẩu
+              {loading ? 'Đang cập nhật...' : 'Cập nhật mật khẩu'}
             </button>
           </div>
         </form>

@@ -99,3 +99,41 @@ class DangNhapAPITest(APITestCase):
         self.assertEqual(self.client.get("/api/auth/me/").status_code, 401)
         res = self.client.get("/api/auth/me/", HTTP_AUTHORIZATION="Bearer abc.xyz")
         self.assertEqual(res.status_code, 401)
+
+
+class DoiMatKhauAPITest(APITestCase):
+    url = "/api/auth/change-password/"
+
+    def setUp(self):
+        self.tk = TaiKhoan(email="khach@gmail.com", ho_ten="Khách A")
+        self.tk.set_mat_khau("DuLich@2026")
+        self.tk.save()
+        res = self.client.post(
+            "/api/auth/login/",
+            {"email": "khach@gmail.com", "mat_khau": "DuLich@2026"},
+            format="json",
+        )
+        self.auth = {"HTTP_AUTHORIZATION": f"Bearer {res.data['token']}"}
+
+    def doi(self, cu, moi, **kw):
+        data = {"mat_khau_cu": cu, "mat_khau_moi": moi}
+        return self.client.post(self.url, data, format="json", **kw)
+
+    def test_doi_thanh_cong_va_dang_nhap_bang_mat_khau_moi(self):
+        res = self.doi("DuLich@2026", "BienXanh#2027", **self.auth)
+        self.assertEqual(res.status_code, 200)
+        self.tk.refresh_from_db()
+        self.assertTrue(self.tk.kiem_tra_mat_khau("BienXanh#2027"))
+        self.assertFalse(self.tk.kiem_tra_mat_khau("DuLich@2026"))
+
+    def test_sai_mat_khau_cu(self):
+        res = self.doi("sai-mat-khau", "BienXanh#2027", **self.auth)
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("mat_khau_cu", res.data)
+
+    def test_mat_khau_moi_yeu_hoac_trung(self):
+        self.assertEqual(self.doi("DuLich@2026", "12345678", **self.auth).status_code, 400)
+        self.assertEqual(self.doi("DuLich@2026", "DuLich@2026", **self.auth).status_code, 400)
+
+    def test_chua_dang_nhap(self):
+        self.assertEqual(self.doi("DuLich@2026", "BienXanh#2027").status_code, 401)

@@ -8,15 +8,18 @@ const API_URL =
 
 // Hàm chung: gửi request, đổi kết quả sang JSON, ném lỗi nếu mã 4xx/5xx
 async function request(path, options = {}) {
-  const res = await fetch(`${API_URL}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  });
+  const headers = { 'Content-Type': 'application/json' };
+  // Thêm / sửa / xoá tour cần token của tài khoản QUAN_TRI (lưu khi đăng nhập)
+  const token = localStorage.getItem('authToken');
+  if (token && options.method && options.method !== 'GET') {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const res = await fetch(`${API_URL}${path}`, { ...options, headers });
 
   if (res.status === 204) return null; // DELETE thành công, không có nội dung
 
   const data = await res.json();
-  if (!res.ok) throw data; // 400: { ten_truong: ['lỗi'] } · 404: { detail: '...' }
+  if (!res.ok) throw data; // 400: { ten_truong: ['lỗi'] } · 401/403/404: { detail: '...' }
   return data;
 }
 
@@ -40,7 +43,9 @@ export const errorMessages = (err) => {
 /* ============================================
    DÀNH CHO TRANG KHÁCH (Trang chủ, Tìm kiếm, Chi tiết)
    API có: id, name, price, duration, departure, airline, description,
-   highlights, dates (YYYY-MM-DD), gallery, image (ảnh đầu tiên).
+   highlights, dates (YYYY-MM-DD), gallery, image (ảnh đầu tiên),
+   departures: [{ id, date, seats_total, seats_booked, seats_left, status }]
+   (cùng thứ tự với dates; seats_left = số chỗ còn lại của ngày đó).
    toPublicTour() bù các trường còn trống và đổi ngày sang dd/mm/yyyy.
    ============================================ */
 export const DEFAULT_IMAGE =
@@ -62,6 +67,7 @@ export const toPublicTour = (t) => {
     country: t.country || 'Việt Nam',
     durationDays: t.durationDays ?? (parseInt(t.duration, 10) || 0), // "5 ngày 4 đêm" -> 5
     dates: t.dates?.length ? t.dates.map(formatDate) : [],
+    departures: t.departures || [],
     description: t.description || 'Lịch trình chi tiết đang được cập nhật.',
     highlights: t.highlights || [],
   };
