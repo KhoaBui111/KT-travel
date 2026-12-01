@@ -1,23 +1,93 @@
-import React from 'react';
-import Sidebar from '../common/Sidebar';
-import { transactions, formatCurrency } from '../../data/mockData';
+import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { FiArrowLeft } from 'react-icons/fi';
+import Sidebar from '../common/Sidebar';
+import { formatCurrency } from '../../data/mockData';
+import {
+  getBooking,
+  confirmPayment,
+  completeBooking,
+  previewCancel,
+  cancelBooking,
+  TRANG_THAI_DON,
+  PHUONG_THUC_TT
+} from '../../services/bookingService';
+import '../public/TransactionDetailPage.css'; // class màu trạng thái (status-*)
 import './CustomerDetailPage.css';
 
 /**
- * CustomerDetailPage - Chi tiết booking của khách hàng (admin xem)
- * Hiển thị đầy đủ thông tin cá nhân + thông tin tour đã đặt
+ * CustomerDetailPage - Admin xem 1 đơn đặt tour và xử lý:
+ *  - Xác nhận đã thu tiền (chuyển khoản / tại văn phòng)  POST /bookings/<id>/confirm-payment/
+ *  - Đánh dấu hoàn thành (tour đã khởi hành)              POST /bookings/<id>/complete/
+ *  - Huỷ đơn (tính phí theo chinh_sach_huy, trả chỗ)       POST /bookings/<id>/cancel/
  */
+const ngay = (iso) => (iso ? new Date(iso).toLocaleDateString('vi-VN') : '—');
+const ngayGio = (iso) =>
+  iso ? new Date(iso).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
+const GIOI_TINH = { NAM: 'Nam', NU: 'Nữ', KHAC: 'Khác' };
+const TT_THANH_TOAN = { DANG_XU_LY: 'Đang xử lý', THANH_CONG: 'Thành công', THAT_BAI: 'Thất bại' };
+
+const Muc = ({ nhan, children, className = '' }) => (
+  <div className="detail-item">
+    <span className="detail-label">{nhan}</span>
+    <span className={`detail-value ${className}`}>{children}</span>
+  </div>
+);
+
 const CustomerDetailPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [booking, setBooking] = useState(null);
+  const [error, setError] = useState('');
+  const [dangXuLy, setDangXuLy] = useState(false);
 
-  // Tìm transaction theo ticketCode hoặc id
-  const booking = transactions.find(t => t.ticketCode === id || t.id === id);
+  useEffect(() => {
+    getBooking(id).then(setBooking).catch((err) => setError(err.message));
+  }, [id]);
 
-  // Nếu không tìm thấy
-  if (!booking) {
+  // Chạy 1 thao tác, cập nhật lại đơn từ kết quả backend trả về
+  const thucHien = async (hanhDong, thongBao) => {
+    setDangXuLy(true);
+    try {
+      setBooking(await hanhDong());
+      alert(thongBao);
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setDangXuLy(false);
+    }
+  };
+
+  const handleConfirm = () => {
+    const ma = window.prompt(
+      `Xác nhận đã thu ${formatCurrency(booking.tong_tien)} cho đơn #${booking.id}?\n` +
+        'Nhập mã giao dịch / số biên lai (không bắt buộc):',
+      ''
+    );
+    if (ma === null) return; // bấm Huỷ
+    thucHien(() => confirmPayment(booking.id, ma), 'Đã xác nhận thanh toán.');
+  };
+
+  const handleComplete = () => {
+    if (!window.confirm(`Đánh dấu đơn #${booking.id} đã HOÀN THÀNH tour?`)) return;
+    thucHien(() => completeBooking(booking.id), 'Đơn đã chuyển sang "Hoàn thành".');
+  };
+
+  const handleCancel = async () => {
+    try {
+      const phi = await previewCancel(booking.id);
+      const thongTin = phi.da_thanh_toan
+        ? `Phí huỷ ${phi.ty_le_phi}%: ${formatCurrency(phi.phi_huy)}\nHoàn cho khách: ${formatCurrency(phi.so_tien_hoan)}`
+        : 'Đơn chưa thanh toán: huỷ miễn phí.';
+      if (!window.confirm(`${thongTin}\n\nHuỷ đơn #${booking.id}?`)) return;
+      const lyDo = window.prompt('Lý do huỷ:', 'Quản trị viên huỷ') ?? '';
+      thucHien(() => cancelBooking(booking.id, lyDo), 'Đã huỷ đơn, chỗ đã được trả lại.');
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  if (error || !booking) {
     return (
       <div className="admin-layout">
         <Sidebar />
@@ -26,89 +96,120 @@ const CustomerDetailPage = () => {
             <FiArrowLeft size={18} />
             Trở về
           </button>
-          <div className="not-found-box">
-            <h2>Không tìm thấy thông tin</h2>
-            <p>Mã vé hoặc giao dịch không tồn tại.</p>
-          </div>
+          {error ? (
+            <div className="not-found-box">
+              <h2>Không tìm thấy đơn</h2>
+              <p>{error}</p>
+            </div>
+          ) : (
+            <p>Đang tải...</p>
+          )}
         </main>
       </div>
     );
   }
 
+  const tt = TRANG_THAI_DON[booking.trang_thai] || {};
+  const choThanhToan = booking.trang_thai === 'CHO_THANH_TOAN';
+  const daXacNhan = booking.trang_thai === 'DA_XAC_NHAN';
+  const daKhoiHanh = new Date(booking.ngay_khoi_hanh) <= new Date();
+
   return (
     <div className="admin-layout">
       <Sidebar />
       <main className="admin-main">
-        <h1 className="page-title">Thông tin tour khách hàng</h1>
+        <h1 className="page-title">Đơn đặt tour #{booking.id}</h1>
 
-        {/* Link trở về */}
         <button className="btn-back" onClick={() => navigate(-1)}>
           <FiArrowLeft size={18} />
           Trở về
         </button>
 
-        {/* Box thông tin chi tiết */}
         <div className="customer-detail-box">
-          {/* Thông tin cá nhân */}
+          {/* Thao tác của admin */}
+          <div className="detail-section" style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span className={tt.className}>{tt.label}</span>
+            {choThanhToan && (
+              <button className="btn-detail-blue" onClick={handleConfirm} disabled={dangXuLy}>
+                Xác nhận đã thu tiền
+              </button>
+            )}
+            {daXacNhan && daKhoiHanh && (
+              <button className="btn-detail-blue" onClick={handleComplete} disabled={dangXuLy}>
+                Đánh dấu hoàn thành
+              </button>
+            )}
+            {(choThanhToan || daXacNhan) && (
+              <button className="btn-delete" onClick={handleCancel} disabled={dangXuLy}>
+                Huỷ đơn
+              </button>
+            )}
+          </div>
+
+          {/* Liên hệ */}
           <div className="detail-section">
-            <h3 className="detail-section-title">Thông tin cá nhân</h3>
+            <h3 className="detail-section-title">Thông tin liên hệ</h3>
             <div className="detail-grid">
-              <div className="detail-item">
-                <span className="detail-label">Họ và tên</span>
-                <span className="detail-value">{booking.customerName}</span>
-              </div>
-              <div className="detail-item">
-                <span className="detail-label">Giới tính</span>
-                <span className="detail-value">{booking.gender}</span>
-              </div>
-              <div className="detail-item">
-                <span className="detail-label">Số điện thoại</span>
-                <span className="detail-value">{booking.phone}</span>
-              </div>
-              <div className="detail-item">
-                <span className="detail-label">Email</span>
-                <span className="detail-value">{booking.email}</span>
-              </div>
-              <div className="detail-item">
-                <span className="detail-label">Quốc tịch</span>
-                <span className="detail-value">{booking.nationality}</span>
-              </div>
+              <Muc nhan="Họ và tên">{booking.ho_ten_lien_he}</Muc>
+              <Muc nhan="Số điện thoại">{booking.sdt_lien_he}</Muc>
+              <Muc nhan="Email liên hệ">{booking.email_lien_he}</Muc>
+              <Muc nhan="Tài khoản đặt">{booking.email_tai_khoan}</Muc>
+              {booking.ghi_chu && <Muc nhan="Ghi chú">{booking.ghi_chu}</Muc>}
             </div>
           </div>
 
-          {/* Thông tin tour */}
+          {/* Tour + tiền */}
           <div className="detail-section">
             <h3 className="detail-section-title">Thông tin tour</h3>
             <div className="detail-grid">
-              <div className="detail-item">
-                <span className="detail-label">Tên tour</span>
-                <span className="detail-value">{booking.flag} {booking.tourName}</span>
-              </div>
-              <div className="detail-item">
-                <span className="detail-label">Số lượng vé</span>
-                <span className="detail-value">{booking.quantity}</span>
-              </div>
-              <div className="detail-item">
-                <span className="detail-label">Phương tiện</span>
-                <span className="detail-value">{booking.transport}</span>
-              </div>
-              <div className="detail-item">
-                <span className="detail-label">Thời lượng</span>
-                <span className="detail-value">{booking.duration}</span>
-              </div>
-              <div className="detail-item">
-                <span className="detail-label">Giá</span>
-                <span className="detail-value detail-value--price">{formatCurrency(booking.totalPrice)}</span>
-              </div>
-              <div className="detail-item">
-                <span className="detail-label">Mã vé</span>
-                <span className="detail-value detail-value--code">{booking.ticketCode}</span>
-              </div>
-              <div className="detail-item">
-                <span className="detail-label">Mã giao dịch</span>
-                <span className="detail-value detail-value--code">{booking.id}</span>
-              </div>
+              <Muc nhan="Tên tour">{booking.ten_tour}</Muc>
+              <Muc nhan="Thời lượng">{booking.duration}</Muc>
+              <Muc nhan="Khởi hành">{ngay(booking.ngay_khoi_hanh)} → {ngay(booking.ngay_ket_thuc)}</Muc>
+              <Muc nhan="Số khách">
+                {booking.so_nguoi_lon} người lớn, {booking.so_tre_em} trẻ em, {booking.so_em_be} em bé
+              </Muc>
+              <Muc nhan="Tổng tiền" className="detail-value--price">{formatCurrency(booking.tong_tien)}</Muc>
+              <Muc nhan="Phương thức">{PHUONG_THUC_TT[booking.phuong_thuc_tt]}</Muc>
+              <Muc nhan="Ngày đặt">{ngayGio(booking.ngay_dat)}</Muc>
+              {choThanhToan && <Muc nhan="Giữ chỗ đến">{ngayGio(booking.han_giu_cho)}</Muc>}
+              {booking.trang_thai === 'DA_HUY' && (
+                <>
+                  <Muc nhan="Ngày huỷ">{ngayGio(booking.ngay_huy)}</Muc>
+                  <Muc nhan="Lý do huỷ">{booking.ly_do_huy || '—'}</Muc>
+                  <Muc nhan="Phí huỷ">{formatCurrency(booking.phi_huy || 0)}</Muc>
+                  <Muc nhan="Hoàn cho khách">{formatCurrency(booking.so_tien_hoan || 0)}</Muc>
+                </>
+              )}
             </div>
+          </div>
+
+          {/* Hành khách */}
+          <div className="detail-section">
+            <h3 className="detail-section-title">Hành khách ({booking.hanh_khach.length})</h3>
+            <div className="detail-grid">
+              {booking.hanh_khach.map((hk) => (
+                <Muc key={hk.ma_hk} nhan={`${hk.nhom} · ${ngay(hk.ngay_sinh)} · ${GIOI_TINH[hk.gioi_tinh] || '—'}`}>
+                  {hk.ho_ten} — {hk.don_gia > 0 ? formatCurrency(hk.don_gia) : 'Miễn phí'}
+                </Muc>
+              ))}
+            </div>
+          </div>
+
+          {/* Lịch sử thanh toán */}
+          <div className="detail-section">
+            <h3 className="detail-section-title">Lịch sử thanh toán</h3>
+            {booking.thanh_toan.length === 0 ? (
+              <p>Chưa có giao dịch nào.</p>
+            ) : (
+              <div className="detail-grid">
+                {booking.thanh_toan.map((t) => (
+                  <Muc key={t.ma_tt} nhan={`${ngayGio(t.thoi_gian)} · ${PHUONG_THUC_TT[t.phuong_thuc]}`} className="detail-value--code">
+                    {formatCurrency(t.so_tien)} · {TT_THANH_TOAN[t.trang_thai]}
+                    {t.ma_giao_dich ? ` · ${t.ma_giao_dich}` : ''}
+                  </Muc>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </main>
