@@ -137,3 +137,72 @@ class DoiMatKhauAPITest(APITestCase):
 
     def test_chua_dang_nhap(self):
         self.assertEqual(self.doi("DuLich@2026", "BienXanh#2027").status_code, 401)
+
+
+class QuanLyTaiKhoanAPITest(APITestCase):
+    """Admin: xem/tìm tài khoản, nâng/hạ quyền, khoá/mở khoá, cấp mật khẩu tạm."""
+
+    url = "/api/auth/users/"
+
+    def tao(self, email, vai_tro="KHACH_HANG"):
+        from .token import tao_token
+
+        tk = TaiKhoan(email=email, ho_ten="Test " + email.split("@")[0], vai_tro=vai_tro)
+        tk.set_mat_khau("DuLich@2026")
+        tk.save()
+        return tk, {"HTTP_AUTHORIZATION": f"Bearer {tao_token(tk)}"}
+
+    def setUp(self):
+        self.admin, self.auth_admin = self.tao("admin@kt.vn", "QUAN_TRI")
+        self.khach, self.auth_khach = self.tao("khach@kt.vn")
+
+    def test_chi_admin_xem_duoc_va_tim_kiem(self):
+        self.assertEqual(self.client.get(self.url, **self.auth_khach).status_code, 403)
+        self.assertEqual(self.client.get(self.url).status_code, 401)
+        r = self.client.get(self.url, **self.auth_admin)
+        self.assertEqual([t["email"] for t in r.data], ["admin@kt.vn", "khach@kt.vn"])
+        self.assertNotIn("mat_khau", r.data[0])  # không bao giờ trả mật khẩu (kể cả bản băm)
+        r = self.client.get(self.url, {"q": "khach", "vai_tro": "KHACH_HANG"}, **self.auth_admin)
+        self.assertEqual(len(r.data), 1)
+
+    def test_khoa_tai_khoan_thi_token_cu_mat_hieu_luc(self):
+        self.assertEqual(self.client.get("/api/auth/me/", **self.auth_khach).status_code, 200)
+        r = self.client.patch(f"{self.url}{self.khach.pk}/", {"trang_thai": "BI_KHOA"},
+                              format="json", **self.auth_admin)
+        self.assertEqual(r.data["trang_thai"], "BI_KHOA")
+        self.assertEqual(self.client.get("/api/auth/me/", **self.auth_khach).status_code, 401)
+        dang_nhap = {"email": "khach@kt.vn", "mat_khau": "DuLich@2026"}
+        r = self.client.post("/api/auth/login/", dang_nhap, format="json")
+        self.assertEqual(r.status_code, 400)
+
+    def test_khong_sua_email_va_khong_tu_khoa_minh(self):
+        r = self.client.patch(f"{self.url}{self.khach.pk}/", {"email": "x@kt.vn"},
+                              format="json", **self.auth_admin)
+        self.assertEqual(r.data["email"], "khach@kt.vn")  # trường chỉ đọc bị bỏ qua
+        r = self.client.patch(f"{self.url}{self.admin.pk}/", {"trang_thai": "BI_KHOA"},
+                              format="json", **self.auth_admin)
+        self.assertEqual(r.status_code, 400)
+
+    def test_nang_ha_quyen(self):
+        r = self.client.patch(f"{self.url}{self.khach.pk}/", {"vai_tro": "QUAN_TRI"},
+                              format="json", **self.auth_admin)
+        self.assertEqual(r.data["vai_tro"], "QUAN_TRI")
+        self.assertEqual(self.client.get(self.url, **self.auth_khach).status_code, 200)
+        r = self.client.patch(f"{self.url}{self.khach.pk}/", {"vai_tro": "KHACH_HANG"},
+                              format="json", **self.auth_admin)
+        self.assertEqual(self.client.get(self.url, **self.auth_khach).status_code, 403)
+        r = self.client.patch(f"{self.url}{self.khach.pk}/", {"vai_tro": "SIEU_NHAN"},
+                              format="json", **self.auth_admin)
+        self.assertEqual(r.status_code, 400)
+
+    def test_cap_mat_khau_tam(self):
+        r = self.client.post(f"{self.url}{self.khach.pk}/reset-password/", **self.auth_admin)
+        mk = r.data["mat_khau_tam"]
+        self.assertEqual(len(mk), 12)
+        self.khach.refresh_from_db()
+        self.assertNotEqual(self.khach.mat_khau, mk)  # CSDL chỉ lưu bản băm
+        r = self.client.post("/api/auth/login/", {"email": "khach@kt.vn", "mat_khau": mk},
+                             format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.client.post(f"{self.url}{self.khach.pk}/reset-password/",
+                                          **self.auth_khach).status_code, 403)

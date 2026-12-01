@@ -94,3 +94,25 @@ class DoiMatKhauSerializer(serializers.Serializer):
         except DjangoValidationError as loi:
             raise serializers.ValidationError({"mat_khau_moi": list(loi.messages)}) from loi
         return attrs
+
+
+class QuanLyTaiKhoanSerializer(serializers.ModelSerializer):
+    """Admin xem danh sách tài khoản; chỉ được sửa vai_tro và trang_thai."""
+
+    so_don = serializers.IntegerField(read_only=True, default=0)  # gắn bằng annotate
+
+    class Meta:
+        model = TaiKhoan
+        fields = ["ma_tk", "email", "ho_ten", "so_dien_thoai", "vai_tro", "trang_thai",
+                  "ngay_tao", "so_don"]
+        read_only_fields = ["ma_tk", "email", "ho_ten", "so_dien_thoai", "ngay_tao", "so_don"]
+
+    def validate(self, attrs):
+        tk, admin = self.instance, self.context["request"].user
+        doi_vai_tro = "vai_tro" in attrs and attrs["vai_tro"] != tk.vai_tro
+        doi_trang_thai = "trang_thai" in attrs and attrs["trang_thai"] != tk.trang_thai
+        if tk.pk == admin.pk and (doi_vai_tro or doi_trang_thai):
+            # tránh tự khoá / tự hạ quyền rồi không ai vào được trang quản trị.
+            # Người gọi luôn là 1 admin đang hoạt động -> hệ thống luôn còn ít nhất 1 admin.
+            raise serializers.ValidationError("Không thể tự đổi vai trò hoặc khoá chính mình.")
+        return attrs

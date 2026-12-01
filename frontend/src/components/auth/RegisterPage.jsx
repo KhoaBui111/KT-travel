@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FiEye, FiEyeOff } from 'react-icons/fi';
 import { FcGoogle } from 'react-icons/fc';
-import { users } from '../../data/mockData';
 import { register } from '../../services/authService';
 import './RegisterPage.css';
 
@@ -61,37 +60,10 @@ const RegisterPage = () => {
     }
   };
 
+  // Đăng ký bằng Google cần OAuth thật (Google Cloud Console + backend xác minh id_token).
+  // Chưa làm -> báo rõ thay vì giả lập "thành công" mà không có tài khoản thật trong CSDL.
   const handleGoogleRegister = () => {
-    const registeredUsers = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
-    const googleUser = {
-      id: Date.now(),
-      name: 'Khách hàng Google',
-      email: 'user@gmail.com',
-      password: '',
-      phone: '0900000000',
-      role: 'user',
-      status: 'active',
-      createdAt: new Date().toLocaleDateString('vi-VN')
-    };
-
-    if (!registeredUsers.some((u) => u.email && u.email.toLowerCase() === googleUser.email.toLowerCase())) {
-      const updated = [...registeredUsers, googleUser];
-      localStorage.setItem('registeredUsers', JSON.stringify(updated));
-
-      try {
-        const savedManagedUsers = localStorage.getItem('managedUsers');
-        const managedUsers = savedManagedUsers ? JSON.parse(savedManagedUsers) : [...users];
-        if (!managedUsers.some((u) => u.email && u.email.toLowerCase() === googleUser.email.toLowerCase())) {
-          managedUsers.push(googleUser);
-          localStorage.setItem('managedUsers', JSON.stringify(managedUsers));
-        }
-      } catch (err) {
-        console.error('Lỗi khi cập nhật managedUsers:', err);
-      }
-    }
-
-    alert('Đăng ký với Google thành công! Vui lòng đăng nhập.');
-    navigate('/login');
+    alert('Đăng ký bằng Google sẽ được hỗ trợ sau. Vui lòng đăng ký bằng email.');
   };
 
   return (

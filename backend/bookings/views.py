@@ -1,10 +1,10 @@
 from django.conf import settings
 from django.db.models import Q
-from rest_framework import exceptions, generics, permissions, status
+from rest_framework import exceptions, generics, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.authentication import DaDangNhap, TokenTaiKhoan
+from accounts.authentication import DaDangNhap, LaQuanTri, TokenTaiKhoan
 
 from . import services, thong_ke, vnpay
 from .models import DanhGia, DonDatTour
@@ -191,13 +191,6 @@ class VNPayIPNView(APIView):
         except Exception:  # VNPay chỉ cần mã phản hồi, không cần chi tiết lỗi
             rsp, msg = "99", "Unknown error"
         return Response({"RspCode": rsp, "Message": msg})
-
-
-class LaQuanTri(permissions.BasePermission):
-    def has_permission(self, request, view):
-        if getattr(request.user, "vai_tro", None) != "QUAN_TRI":
-            raise exceptions.PermissionDenied("Chỉ quản trị viên được thực hiện thao tác này.")
-        return True
 
 
 class XacNhanThanhToanView(DonCuaToiMixin, APIView):

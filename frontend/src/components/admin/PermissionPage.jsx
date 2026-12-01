@@ -1,268 +1,186 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { FaCrown, FaUser, FaLock } from 'react-icons/fa';
+import { FiSearch } from 'react-icons/fi';
 import Sidebar from '../common/Sidebar';
-import { users } from '../../data/mockData';
-import { FaCrown, FaUser, FaLock, FaKey } from 'react-icons/fa';
+import { listUsers, updateUser, resetUserPassword } from '../../services/authService';
 import './PermissionPage.css';
 
-// Danh sách email cũ mẫu cần loại bỏ hoàn toàn
-const DEPRECATED_EMAILS = [
-  'admin@kttravel.com',
-  'binh.tran@gmail.com',
-  'cuong.le@gmail.com',
-  'duc.pham@gmail.com',
-  'ha.hoang@gmail.com'
-];
-
-// Tài khoản Admin chính thức bắt buộc phải có
-const OFFICIAL_ADMIN = {
-  id: 1,
-  name: 'Bùi Solo Quản Trị Viên',
-  email: 'buisolodmid@gmail.com',
-  password: '676767',
-  phone: '0901234567',
-  role: 'admin',
-  status: 'active',
-  avatar: null
-};
-
-// Hàm tiện ích: Đọc, dọn dẹp cache tài khoản cũ và đồng bộ danh sách hợp lệ
-const getCleanUsers = () => {
-  let registered = [];
-  try {
-    registered = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
-  } catch (e) {
-    registered = [];
-  }
-
-  // Lọc bỏ tài khoản cũ khỏi registeredUsers nếu có
-  const cleanRegistered = registered.filter(
-    (u) => u.email && !DEPRECATED_EMAILS.includes(u.email.toLowerCase())
-  );
-  if (cleanRegistered.length !== registered.length) {
-    localStorage.setItem('registeredUsers', JSON.stringify(cleanRegistered));
-  }
-
-  // Đọc managedUsers
-  const saved = localStorage.getItem('managedUsers');
-  let rawList = [];
-  if (saved) {
-    try {
-      rawList = JSON.parse(saved);
-    } catch (e) {
-      console.error('Lỗi khi đọc managedUsers:', e);
-      rawList = [...users];
-    }
-  } else {
-    rawList = [...users];
-  }
-
-  // Lọc bỏ hoàn toàn các email nằm trong DEPRECATED_EMAILS
-  let cleanList = rawList.filter(
-    (u) => u.email && !DEPRECATED_EMAILS.includes(u.email.toLowerCase())
-  );
-
-  // Hợp nhất thêm các user mới từ registeredUsers (không nằm trong DEPRECATED_EMAILS)
-  cleanRegistered.forEach((regUser) => {
-    if (
-      !cleanList.some(
-        (u) => u.email && regUser.email && u.email.toLowerCase() === regUser.email.toLowerCase()
-      )
-    ) {
-      cleanList.push(regUser);
-    }
-  });
-
-  // Kiểm tra xem buisolodmid@gmail.com đã có chưa: nếu chưa có -> chèn OFFICIAL_ADMIN lên đầu danh sách
-  const adminIndex = cleanList.findIndex(
-    (u) => u.email && u.email.toLowerCase() === OFFICIAL_ADMIN.email.toLowerCase()
-  );
-
-  if (adminIndex === -1) {
-    cleanList.unshift(OFFICIAL_ADMIN);
-  } else {
-    // Đảm bảo tài khoản buisolodmid@gmail.com luôn có role: 'admin', status: 'active' và luôn đứng đầu danh sách
-    const adminUser = {
-      ...cleanList[adminIndex],
-      role: 'admin',
-      status: 'active'
-    };
-    if (adminIndex > 0) {
-      cleanList.splice(adminIndex, 1);
-      cleanList.unshift(adminUser);
-    } else {
-      cleanList[0] = adminUser;
-    }
-  }
-
-  // Ghi đè danh sách sạch này vào localStorage
-  localStorage.setItem('managedUsers', JSON.stringify(cleanList));
-  return cleanList;
-};
-
 /**
- * PermissionPage - Trang phân quyền người dùng
- * Hiển thị bảng user với vai trò, trạng thái và các nút phân quyền
- * Đồng bộ với localStorage: managedUsers & registeredUsers
+ * PermissionPage - Admin quản lý tài khoản (dữ liệu thật trong bảng tai_khoan)
+ *  GET   /api/auth/users/?q=..&vai_tro=..&trang_thai=..
+ *  PATCH /api/auth/users/<id>/                {vai_tro} | {trang_thai}
+ *  POST  /api/auth/users/<id>/reset-password/  -> mật khẩu tạm (hiện 1 lần)
+ * Backend chặn: khách gọi (403), tự khoá / tự hạ quyền chính mình (400).
  */
 const PermissionPage = () => {
-  const [userList, setUserList] = useState(getCleanUsers);
+  const [ds, setDs] = useState(null);
+  const [error, setError] = useState('');
+  const [loc, setLoc] = useState({ q: '', vai_tro: '', trang_thai: '' });
+  const [dangXuLy, setDangXuLy] = useState(null); // ma_tk đang xử lý
+  const emailCuaToi = (localStorage.getItem('userEmail') || '').toLowerCase();
 
-  // Dọn dẹp cache và cập nhật danh sách khi component mount
   useEffect(() => {
-    const cleaned = getCleanUsers();
-    setUserList(cleaned);
-  }, []);
+    const hen = setTimeout(() => {
+      setError('');
+      listUsers(loc).then(setDs).catch((err) => setError(err.message));
+    }, 400);
+    return () => clearTimeout(hen);
+  }, [loc]);
 
-  // Lưu danh sách người dùng vào cả managedUsers và registeredUsers
-  const saveUsers = (updated) => {
-    setUserList(updated);
-    localStorage.setItem('managedUsers', JSON.stringify(updated));
+  const doiLoc = (truong) => (e) => setLoc((l) => ({ ...l, [truong]: e.target.value }));
 
-    // Đồng thời đồng bộ cập nhật vào registeredUsers (nếu tài khoản nằm trong registeredUsers)
+  // Đổi vai trò / trạng thái rồi thay dòng đó bằng dữ liệu backend trả về
+  const capNhat = async (tk, thayDoi, cauHoi) => {
+    if (!window.confirm(cauHoi)) return;
+    setDangXuLy(tk.ma_tk);
     try {
-      const registered = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
-      const updatedRegistered = registered.map((regUser) => {
-        const found = updated.find(
-          (u) => u.email && regUser.email && u.email.toLowerCase() === regUser.email.toLowerCase()
-        );
-        return found ? { ...regUser, role: found.role, status: found.status } : regUser;
-      });
-      localStorage.setItem('registeredUsers', JSON.stringify(updatedRegistered));
-    } catch (e) {
-      console.error('Lỗi khi đồng bộ registeredUsers:', e);
+      const moi = await updateUser(tk.ma_tk, thayDoi);
+      setDs((cu) => cu.map((x) => (x.ma_tk === moi.ma_tk ? moi : x)));
+    } catch (err) {
+      alert(err.message); // vd: "Không thể tự đổi vai trò hoặc khoá chính mình."
+    } finally {
+      setDangXuLy(null);
     }
   };
 
-  // Làm mới và dọn sạch dữ liệu tài khoản cũ
-  const handleResetData = () => {
+  const handleRole = (tk) => {
+    const lenAdmin = tk.vai_tro !== 'QUAN_TRI';
+    capNhat(
+      tk,
+      { vai_tro: lenAdmin ? 'QUAN_TRI' : 'KHACH_HANG' },
+      `${lenAdmin ? 'Nâng' : 'Hạ'} quyền ${tk.email} thành ${lenAdmin ? 'Quản trị viên' : 'Khách hàng'}?`
+    );
+  };
+
+  const handleLock = (tk) => {
+    const khoa = tk.trang_thai === 'HOAT_DONG';
+    capNhat(
+      tk,
+      { trang_thai: khoa ? 'BI_KHOA' : 'HOAT_DONG' },
+      khoa
+        ? `Khoá ${tk.email}? Người này sẽ bị đăng xuất và không đăng nhập được nữa.`
+        : `Mở khoá ${tk.email}?`
+    );
+  };
+
+  const handleReset = async (tk) => {
+    if (!window.confirm(`Cấp mật khẩu tạm mới cho ${tk.email}? Mật khẩu cũ sẽ không dùng được nữa.`)) return;
+    setDangXuLy(tk.ma_tk);
     try {
-      const registered = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
-      const cleanRegistered = registered.filter(
-        (u) =>
-          u.email &&
-          !DEPRECATED_EMAILS.includes(u.email.toLowerCase()) &&
-          u.email.toLowerCase() !== OFFICIAL_ADMIN.email.toLowerCase()
+      const { mat_khau_tam: mk } = await resetUserPassword(tk.ma_tk);
+      // Chỉ hiện 1 lần, không lưu ở đâu cả. Admin báo riêng cho khách rồi khách tự đổi mật khẩu.
+      window.prompt(
+        `Mật khẩu tạm của ${tk.email} (chỉ hiện 1 lần, hãy sao chép và báo riêng cho khách):`,
+        mk
       );
-      localStorage.setItem('registeredUsers', JSON.stringify(cleanRegistered));
-
-      const resetList = [OFFICIAL_ADMIN, ...cleanRegistered];
-      setUserList(resetList);
-      localStorage.setItem('managedUsers', JSON.stringify(resetList));
-      alert('Đã làm mới danh sách tài khoản thành công! Các tài khoản mẫu cũ đã được loại bỏ hoàn toàn.');
-    } catch (e) {
-      console.error('Lỗi khi làm mới dữ liệu:', e);
-      alert('Có lỗi xảy ra khi làm mới danh sách tài khoản.');
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setDangXuLy(null);
     }
-  };
-
-  // Xử lý nâng/hạ quyền
-  const handleToggleRole = (userId, currentRole) => {
-    const action = currentRole === 'admin' ? 'hạ quyền' : 'nâng quyền';
-    if (window.confirm(`Bạn có chắc muốn ${action} người dùng này?`)) {
-      const nextRole = currentRole === 'admin' ? 'user' : 'admin';
-      const updated = userList.map((u) =>
-        u.id === userId ? { ...u, role: nextRole } : u
-      );
-      saveUsers(updated);
-    }
-  };
-
-  // Xử lý khóa / mở khóa tài khoản
-  const handleToggleLock = (userId, currentStatus) => {
-    const action = currentStatus === 'active' ? 'khóa' : 'mở khóa';
-    if (window.confirm(`Bạn có chắc muốn ${action} tài khoản này?`)) {
-      const nextStatus = currentStatus === 'active' ? 'locked' : 'active';
-      const updated = userList.map((u) =>
-        u.id === userId ? { ...u, status: nextStatus } : u
-      );
-      saveUsers(updated);
-    }
-  };
-
-  // Xử lý đổi mật khẩu (giả lập)
-  const handleChangePassword = (userId) => {
-    alert(`Đã gửi yêu cầu đổi mật khẩu cho user ID: ${userId}`);
   };
 
   return (
     <div className="admin-layout">
       <Sidebar />
       <main className="admin-main">
-        {/* Tiêu đề & Nút bấm tiện ích làm mới */}
         <div className="permission-header-row">
           <h2 className="admin-page-title">Quản lý Tài khoản</h2>
-          <button
-            className="reset-users-btn"
-            onClick={handleResetData}
-            title="Dọn dẹp tài khoản cũ và đưa về mặc định"
-          >
-            🔄 Làm mới danh sách tài khoản
-          </button>
         </div>
 
-        {/* Bảng quản lý tài khoản */}
+        {/* Tìm kiếm + lọc */}
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16, alignItems: 'center' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <FiSearch />
+            <input
+              type="text"
+              placeholder="Tìm email, họ tên, SĐT"
+              value={loc.q}
+              onChange={doiLoc('q')}
+              style={{ padding: 8, minWidth: 240 }}
+            />
+          </span>
+          <select value={loc.vai_tro} onChange={doiLoc('vai_tro')} style={{ padding: 8 }}>
+            <option value="">Tất cả vai trò</option>
+            <option value="QUAN_TRI">Quản trị viên</option>
+            <option value="KHACH_HANG">Khách hàng</option>
+          </select>
+          <select value={loc.trang_thai} onChange={doiLoc('trang_thai')} style={{ padding: 8 }}>
+            <option value="">Tất cả trạng thái</option>
+            <option value="HOAT_DONG">Hoạt động</option>
+            <option value="BI_KHOA">Bị khoá</option>
+          </select>
+        </div>
+
+        {error && <p style={{ color: '#e53935' }}>{error}</p>}
+
         <div className="permission-table-wrapper">
           <table className="permission-table">
             <thead>
               <tr>
                 <th>Email</th>
+                <th>Họ tên</th>
+                <th>Số đơn</th>
                 <th>Vai trò</th>
                 <th>Trạng thái</th>
                 <th>Phân quyền</th>
               </tr>
             </thead>
             <tbody>
-              {userList.map((user) => (
-                <tr key={user.id}>
-                  <td className="user-email">{user.email}</td>
-                  <td>
-                    <span className={`role-badge ${user.role === 'admin' ? 'role-admin' : 'role-user'}`}>
-                      {user.role === 'admin' ? (
-                        <><FaCrown size={12} /> Admin</>
+              {ds === null && !error && (
+                <tr><td colSpan={6} style={{ textAlign: 'center' }}>Đang tải...</td></tr>
+              )}
+              {ds?.length === 0 && (
+                <tr><td colSpan={6} style={{ textAlign: 'center' }}>Không có tài khoản nào.</td></tr>
+              )}
+              {ds?.map((tk) => {
+                const laAdmin = tk.vai_tro === 'QUAN_TRI';
+                const hoatDong = tk.trang_thai === 'HOAT_DONG';
+                const laToi = tk.email.toLowerCase() === emailCuaToi;
+                const ban = dangXuLy === tk.ma_tk;
+                return (
+                  <tr key={tk.ma_tk}>
+                    <td className="user-email">
+                      {tk.email} {laToi && <small style={{ color: '#888' }}>(bạn)</small>}
+                    </td>
+                    <td>{tk.ho_ten}</td>
+                    <td>{tk.so_don}</td>
+                    <td>
+                      <span className={`role-badge ${laAdmin ? 'role-admin' : 'role-user'}`}>
+                        {laAdmin ? <><FaCrown size={12} /> Admin</> : <><FaUser size={12} /> Khách</>}
+                      </span>
+                    </td>
+                    <td>
+                      <span className={`status-badge ${hoatDong ? 'status-active' : 'status-locked'}`}>
+                        {hoatDong
+                          ? <><span className="status-dot active-dot"></span> Hoạt động</>
+                          : <><FaLock size={11} /> Bị khoá</>}
+                      </span>
+                    </td>
+                    <td className="permission-actions">
+                      {laToi ? (
+                        <small style={{ color: '#888' }}>Không tự sửa tài khoản của mình</small>
                       ) : (
-                        <><FaUser size={12} /> User</>
+                        <>
+                          <button
+                            className={`btn-perm ${laAdmin ? 'btn-demote' : 'btn-promote'}`}
+                            onClick={() => handleRole(tk)}
+                            disabled={ban}
+                          >
+                            {laAdmin ? 'Hạ quyền ↓' : 'Nâng quyền ↑'}
+                          </button>
+                          <button className="btn-perm btn-lock" onClick={() => handleLock(tk)} disabled={ban}>
+                            {hoatDong ? 'Khoá 🔒' : 'Mở khoá 🔓'}
+                          </button>
+                          <button className="btn-perm btn-password" onClick={() => handleReset(tk)} disabled={ban}>
+                            Cấp MK tạm 🔑
+                          </button>
+                        </>
                       )}
-                    </span>
-                  </td>
-                  <td>
-                    <span className={`status-badge ${user.status === 'active' ? 'status-active' : 'status-locked'}`}>
-                      {user.status === 'active' ? (
-                        <><span className="status-dot active-dot"></span> Hoạt động</>
-                      ) : (
-                        <><FaLock size={11} /> Bị khóa</>
-                      )}
-                    </span>
-                  </td>
-                  <td className="permission-actions">
-                    {/* Nâng/Hạ quyền */}
-                    <button
-                      className={`btn-perm ${user.role === 'admin' ? 'btn-demote' : 'btn-promote'}`}
-                      onClick={() => handleToggleRole(user.id, user.role)}
-                      title={user.role === 'admin' ? 'Hạ quyền' : 'Nâng quyền'}
-                    >
-                      {user.role === 'admin' ? 'Hạ quyền ↓' : 'Nâng quyền ↑'}
-                    </button>
-
-                    {/* Khóa/Mở khóa */}
-                    <button
-                      className="btn-perm btn-lock"
-                      onClick={() => handleToggleLock(user.id, user.status)}
-                      title={user.status === 'active' ? 'Khóa tài khoản' : 'Mở khóa'}
-                    >
-                      {user.status === 'active' ? 'Khóa 🔒' : 'Mở khóa 🔓'}
-                    </button>
-
-                    {/* Đổi mật khẩu */}
-                    <button
-                      className="btn-perm btn-password"
-                      onClick={() => handleChangePassword(user.id)}
-                      title="Đổi mật khẩu"
-                    >
-                      Đổi pass 🔑
-                    </button>
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

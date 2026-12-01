@@ -71,3 +71,35 @@ export function changePassword(matKhauCu, matKhauMoi) {
     token
   );
 }
+
+// ----- Quản trị viên quản lý tài khoản (cần token QUAN_TRI) -----
+async function adminRequest(path, { method = 'GET', body } = {}) {
+  const token = localStorage.getItem('authToken');
+  let res;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new Error('Không kết nối được máy chủ. Vui lòng thử lại.');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(gopLoi(data));
+  return data;
+}
+
+// Danh sách tài khoản. Lọc: { q, vai_tro, trang_thai }
+export const listUsers = (loc = {}) => {
+  const qs = new URLSearchParams(Object.entries(loc).filter(([, v]) => v)).toString();
+  return adminRequest(`/auth/users/${qs ? `?${qs}` : ''}`);
+};
+
+// Đổi vai trò / trạng thái: { vai_tro: 'QUAN_TRI' } hoặc { trang_thai: 'BI_KHOA' }
+export const updateUser = (id, thayDoi) =>
+  adminRequest(`/auth/users/${id}/`, { method: 'PATCH', body: thayDoi });
+
+// Cấp mật khẩu tạm -> { mat_khau_tam } (chỉ hiện 1 lần, CSDL chỉ lưu bản băm)
+export const resetUserPassword = (id) =>
+  adminRequest(`/auth/users/${id}/reset-password/`, { method: 'POST' });

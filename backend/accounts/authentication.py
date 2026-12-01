@@ -49,3 +49,12 @@ class LaQuanTriHoacChiDoc(permissions.BasePermission):
         if getattr(request.user, "vai_tro", None) != "QUAN_TRI":
             raise exceptions.PermissionDenied("Chỉ quản trị viên mới được thực hiện thao tác này.")
         return True
+
+
+class LaQuanTri(permissions.BasePermission):
+    """Chỉ tài khoản QUAN_TRI (dùng sau DaDangNhap)."""
+
+    def has_permission(self, request, view):
+        if getattr(request.user, "vai_tro", None) != TaiKhoan.VaiTro.QUAN_TRI:
+            raise exceptions.PermissionDenied("Chỉ quản trị viên được thực hiện thao tác này.")
+        return True

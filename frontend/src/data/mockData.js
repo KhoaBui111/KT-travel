@@ -179,20 +179,6 @@ export const tours = [
   }
 ];
 
-// Danh sách user
-export const users = [
-  {
-    id: 1,
-    name: 'Bùi Solo Quản Trị Viên',
-    email: 'buisolodmid@gmail.com',
-    password: '676767',
-    phone: '0901234567',
-    role: 'admin',
-    status: 'active',
-    avatar: null
-  }
-];
-
 // Danh sách giao dịch (transactions / bookings)
 export const transactions = [
   {
