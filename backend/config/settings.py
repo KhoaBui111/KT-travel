@@ -189,4 +189,8 @@ VNPAY_RETURN_URL = os.environ.get(
 # ---------------------------------------------------------------------------
 # Đăng nhập Google: OAuth Client ID (mã CÔNG KHAI, không phải bí mật) tạo ở Google Cloud Console.
 # Backend dùng để kiểm tra token Google gửi về đúng là cấp cho website của mình (audience).
-GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
+# Client ID của project Google Cloud "KT Travel" (công khai). Đặt biến môi trường để đổi.
+GOOGLE_CLIENT_ID = os.environ.get(
+    "GOOGLE_CLIENT_ID",
+    "858109866105-7l3bg4im26pu89b5dhvloo7tcfk42nf4.apps.googleusercontent.com",
+)
