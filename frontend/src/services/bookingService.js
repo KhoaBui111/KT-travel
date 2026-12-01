@@ -40,6 +40,8 @@ export function buildBookingPayload({ departureId, passengers, contact, paymentM
       ho_ten: p.fullName,
       ngay_sinh: p.birthDate, // 'YYYY-MM-DD'
       gioi_tinh: GIOI_TINH[p.gender] || null,
+      // nhóm đã chọn -> backend báo lỗi nếu ngày sinh không khớp (không tự đổi nhóm)
+      ...(p.loai && { nhom_du_kien: p.loai }),
     })),
     ...(contact && {
       ho_ten_lien_he: contact.fullName,
@@ -124,3 +126,6 @@ export const reviewBooking = (id, soSao, noiDung) =>
 
 // Admin gỡ đánh giá không phù hợp
 export const deleteReview = (id) => request(`/bookings/${id}/review/`, { method: 'DELETE' });
+
+// Quy tắc nhóm tuổi lấy từ bảng nhom_tuoi: [{ ten_nhom, tuoi_tu, tuoi_den, ty_le_gia, chiem_cho }]
+export const getAgeGroups = () => request('/bookings/age-groups/', { auth: false });

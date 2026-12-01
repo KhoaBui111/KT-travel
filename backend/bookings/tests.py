@@ -460,3 +460,45 @@ class DanhGiaAPITest(DatTourBase):
         self.assertEqual(self.client.delete(self.url_dg, **self.auth).status_code, 403)
         self.assertEqual(self.client.delete(self.url_dg, **self.admin).status_code, 204)
         self.assertIsNone(self.client.get(f"/api/tours/{self.lkh.tour.ma_tour}/").data["rating"])
+
+
+class NhomDuKienAPITest(DatTourBase):
+    """Có gửi nhom_du_kien: ngày sinh lệch nhóm -> báo lỗi, KHÔNG tự đổi nhóm."""
+
+    url_bg = "/api/bookings/quote/"
+
+    def hk(self, tuoi, nhom):
+        return {"ho_ten": f"Khách {tuoi}", "nhom_du_kien": nhom,
+                "ngay_sinh": sinh_nam_truoc(tuoi, self.ngay_di).isoformat()}
+
+    def test_dung_nhom_thi_bao_gia_binh_thuong(self):
+        r = self.client.post(self.url_bg, {"lich_khoi_hanh": self.lkh.ma_lkh, "hanh_khach": [
+            self.hk(30, "Người lớn"), self.hk(8, "Trẻ em"), self.hk(1, "Em bé")]},
+            format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual((r.data["so_nguoi_lon"], r.data["so_tre_em"], r.data["so_em_be"]),
+                         (1, 1, 1))
+
+    def test_tre_em_nhap_ngay_sinh_nguoi_lon_thi_bao_loi(self):
+        r = self.client.post(self.url_bg, {"lich_khoi_hanh": self.lkh.ma_lkh, "hanh_khach": [
+            self.hk(30, "Người lớn"), self.hk(25, "Trẻ em")]}, format="json")
+        self.assertEqual(r.status_code, 400)
+        loi = str(r.data["hanh_khach"])
+        self.assertIn("được chọn là Trẻ em", loi)
+        self.assertIn("ứng với Người lớn (25 tuổi", loi)
+        # đặt tour thật cũng bị chặn, không tạo đơn
+        du_lieu = self.du_lieu(30)
+        du_lieu["hanh_khach"] = [self.hk(30, "Người lớn"), self.hk(25, "Trẻ em")]
+        r = self.client.post(self.url, du_lieu, format="json", **self.auth)
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(DonDatTour.objects.exists())
+
+    def test_khong_gui_nhom_thi_van_tu_xep_nhu_cu(self):
+        r = self.client.post(self.url_bg, {"lich_khoi_hanh": self.lkh.ma_lkh,
+                                           "hanh_khach": self.hanh_khach(30, 8)}, format="json")
+        self.assertEqual(r.status_code, 200)
+
+    def test_api_quy_tac_nhom_tuoi(self):
+        r = self.client.get("/api/bookings/age-groups/")
+        self.assertEqual({n["ten_nhom"]: (n["tuoi_tu"], n["tuoi_den"]) for n in r.data},
+                         {"Người lớn": (12, 120), "Trẻ em": (2, 11), "Em bé": (0, 1)})
