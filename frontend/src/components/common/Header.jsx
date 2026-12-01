@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { FiSearch, FiBell, FiChevronDown, FiShoppingCart, FiKey, FiLogOut, FiShield } from 'react-icons/fi';
+import { FiSearch, FiBell, FiChevronDown, FiShoppingCart, FiKey, FiLogOut, FiShield, FiUserX } from 'react-icons/fi';
 import { FaUserCircle } from 'react-icons/fa';
 import { tourMenuData } from '../../data/mockData';
 import NotificationDropdown, { getStoredNotifications } from './NotificationDropdown';
 import ChangePasswordModal from './ChangePasswordModal';
+import DeleteAccountModal from './DeleteAccountModal';
 import logoImg from '../../assets/logo.png';
 import './Header.css';
 
@@ -26,6 +27,7 @@ const Header = ({ isLoggedIn, onLogout }) => {
   const [searchKeyword, setSearchKeyword] = useState('');
   const [unreadCount, setUnreadCount] = useState(0);
   const [showChangePassword, setShowChangePassword] = useState(false);
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
 
   // Cập nhật số thông báo chưa đọc từ localStorage
   const updateUnreadCount = () => {
@@ -257,6 +259,19 @@ const Header = ({ isLoggedIn, onLogout }) => {
                         <FiKey className="user-link-icon" />
                         Đổi mật khẩu
                       </button>
+                      {userRole !== 'admin' && (
+                        <button
+                          type="button"
+                          className="dropdown-link user-link"
+                          onClick={() => {
+                            closeAll();
+                            setShowDeleteAccount(true);
+                          }}
+                        >
+                          <FiUserX className="user-link-icon" />
+                          Huỷ tài khoản
+                        </button>
+                      )}
                       <button 
                         type="button"
                         className="dropdown-link user-link logout-link"
@@ -299,6 +314,15 @@ const Header = ({ isLoggedIn, onLogout }) => {
         <ChangePasswordModal 
           isOpen={showChangePassword} 
           onClose={() => setShowChangePassword(false)} 
+        />
+        {/* Modal Huỷ tài khoản: thành công -> đăng xuất, về trang chủ */}
+        <DeleteAccountModal
+          isOpen={showDeleteAccount}
+          onClose={() => setShowDeleteAccount(false)}
+          onDeleted={() => {
+            setShowDeleteAccount(false);
+            handleLogout();
+          }}
         />
       </header>
     </>

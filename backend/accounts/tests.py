@@ -1,5 +1,6 @@
 from unittest.mock import patch
 
+from django.contrib.auth.hashers import make_password
 from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -324,3 +325,91 @@ class XoaTaiKhoanAPITest(APITestCase):
         self.assertEqual(r.status_code, 400)
         self.assertIn("1 đơn", r.data["detail"])
         self.assertTrue(TaiKhoan.objects.filter(pk=self.khach.pk).exists())
+
+
+class KhachHuyTaiKhoanAPITest(APITestCase):
+    """Khách tự huỷ tài khoản: xác nhận mật khẩu, chặn khi còn đơn mở, ẩn danh khi có đơn cũ."""
+
+    url = "/api/auth/me/"
+
+    def setUp(self):
+        from datetime import date, timedelta
+
+        from tours.models import LichKhoiHanh, Tour
+
+        from .token import tao_token
+
+        self.tk = TaiKhoan(email="khach@kt.vn", ho_ten="Nguyễn Văn A", so_dien_thoai="0912345678")
+        self.tk.set_mat_khau("DuLich@2026")
+        self.tk.save()
+        self.auth = {"HTTP_AUTHORIZATION": f"Bearer {tao_token(self.tk)}"}
+        admin = TaiKhoan(email="admin@kt.vn", ho_ten="Ad", vai_tro="QUAN_TRI")
+        admin.set_mat_khau("DuLich@2026")
+        admin.save()
+        self.auth_admin = {"HTTP_AUTHORIZATION": f"Bearer {tao_token(admin)}"}
+        tour = Tour.objects.create(ten_tour="T", gia_co_ban=1_000_000, so_ngay=2, so_dem=1,
+                                   diem_khoi_hanh="A", diem_den="B")
+        ngay = date.today() + timedelta(days=30)
+        self.lkh = LichKhoiHanh.objects.create(tour=tour, ngay_khoi_hanh=ngay, ngay_ket_thuc=ngay,
+                                               gia_nguoi_lon=1_000_000, tong_so_cho=5)
+
+    def tao_don(self, trang_thai):
+        from bookings.models import DonDatTour
+
+        return DonDatTour.objects.create(
+            tai_khoan=self.tk, lich_khoi_hanh=self.lkh, ho_ten_lien_he="A",
+            sdt_lien_he="0900000000", email_lien_he="a@kt.vn", so_nguoi_lon=1,
+            tong_tien=1_000_000, phuong_thuc_tt="VAN_PHONG", han_giu_cho=self.lkh.ngay_khoi_hanh,
+            trang_thai=trang_thai)
+
+    def huy(self, xac_nhan):
+        return self.client.delete(self.url, {"xac_nhan": xac_nhan}, format="json", **self.auth)
+
+    def emails_admin_thay(self):
+        return [t["email"] for t in self.client.get("/api/auth/users/", **self.auth_admin).data]
+
+    def test_sai_mat_khau(self):
+        self.assertEqual(self.huy("sai").data["detail"], "Mật khẩu không đúng.")
+
+    def test_chua_co_don_thi_xoa_han(self):
+        r = self.huy("DuLich@2026")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertFalse(TaiKhoan.objects.filter(pk=self.tk.pk).exists())
+        self.assertNotIn("khach@kt.vn", self.emails_admin_thay())
+
+    def test_con_don_dang_mo_thi_chan(self):
+        self.tao_don("CHO_THANH_TOAN")
+        r = self.huy("DuLich@2026")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("1 đơn", r.data["detail"])
+
+    def test_chi_co_don_cu_thi_an_danh(self):
+        don = self.tao_don("HOAN_THANH")
+        r = self.huy("DuLich@2026")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.tk.refresh_from_db()
+        self.assertEqual(self.tk.email, f"xoa-{self.tk.pk}@kttravel.invalid")
+        self.assertEqual((self.tk.ho_ten, self.tk.so_dien_thoai, self.tk.trang_thai),
+                         ("Tài khoản đã huỷ", None, "BI_KHOA"))
+        don.refresh_from_db()  # đơn cũ vẫn còn, vẫn trỏ đúng tài khoản
+        self.assertEqual(don.tai_khoan_id, self.tk.pk)
+        self.assertNotIn(self.tk.email, self.emails_admin_thay())  # biến mất bên admin
+        self.assertEqual(self.client.get(self.url, **self.auth).status_code, 401)  # bị đăng xuất
+        # email cũ được giải phóng: đăng ký lại được
+        r = self.client.post("/api/auth/register/", {"email": "khach@kt.vn",
+                             "mat_khau": "DuLich@2026", "ho_ten": "Mới"}, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+
+    def test_tai_khoan_google_xac_nhan_bang_email(self):
+        self.tk.mat_khau = make_password(None)
+        self.tk.save()
+        self.assertEqual(self.huy("DuLich@2026").status_code, 400)
+        self.assertEqual(self.huy(" KHACH@kt.vn ").status_code, 200)
+
+    def test_admin_khong_tu_huy_va_chan_dang_ky_email_dac_biet(self):
+        r = self.client.delete(self.url, {"xac_nhan": "DuLich@2026"}, format="json",
+                               **self.auth_admin)
+        self.assertEqual(r.status_code, 400)
+        r = self.client.post("/api/auth/register/", {"email": "an@kttravel.invalid",
+                             "mat_khau": "DuLich@2026", "ho_ten": "X"}, format="json")
+        self.assertEqual(r.status_code, 400)
