@@ -49,6 +49,16 @@ export async function login(email, matKhau) {
     email,
     mat_khau: matKhau,
   });
+  return luuDangNhap(token, tk);
+}
+
+// Đăng nhập Google: gửi ID token (credential) Google cấp cho backend xác minh -> token của web
+export async function loginWithGoogle(credential) {
+  const { token, tai_khoan: tk } = await request('/auth/google/', { credential });
+  return luuDangNhap(token, tk);
+}
+
+function luuDangNhap(token, tk) {
   const role = tk.vai_tro === 'QUAN_TRI' ? 'admin' : 'user';
   localStorage.setItem('authToken', token);
   localStorage.setItem('isLoggedIn', 'true');

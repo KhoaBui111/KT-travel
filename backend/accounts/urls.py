@@ -2,6 +2,7 @@ from django.urls import path
 
 from .views import (
     DangKyView,
+    DangNhapGoogleView,
     DangNhapView,
     DanhSachTaiKhoanView,
     DatLaiMatKhauView,
@@ -13,6 +14,7 @@ from .views import (
 urlpatterns = [
     path("register/", DangKyView.as_view(), name="dang-ky"),
     path("login/", DangNhapView.as_view(), name="dang-nhap"),
+    path("google/", DangNhapGoogleView.as_view(), name="dang-nhap-google"),
     path("me/", ToiView.as_view(), name="toi"),
     path("change-password/", DoiMatKhauView.as_view(), name="doi-mat-khau"),
     path("users/", DanhSachTaiKhoanView.as_view(), name="ds-tai-khoan"),

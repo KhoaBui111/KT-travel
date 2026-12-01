@@ -116,3 +116,7 @@ class QuanLyTaiKhoanSerializer(serializers.ModelSerializer):
             # Người gọi luôn là 1 admin đang hoạt động -> hệ thống luôn còn ít nhất 1 admin.
             raise serializers.ValidationError("Không thể tự đổi vai trò hoặc khoá chính mình.")
         return attrs
+
+
+class DangNhapGoogleSerializer(serializers.Serializer):
+    credential = serializers.CharField(max_length=5000)  # ID token (JWT) do Google cấp
