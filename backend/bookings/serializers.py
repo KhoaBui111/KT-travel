@@ -108,3 +108,8 @@ class HuyDonSerializer(serializers.Serializer):
 
 class XacNhanThanhToanSerializer(serializers.Serializer):
     ma_giao_dich = serializers.CharField(max_length=100, required=False, allow_blank=True)
+
+
+class ThongKeSerializer(serializers.Serializer):
+    tu = serializers.DateField(required=False)
+    den = serializers.DateField(required=False)

@@ -346,3 +346,55 @@ class AdminDonAPITest(DatTourBase):
         # đơn chưa thanh toán thì không hoàn thành được
         r = self.client.post(f"{self.url}{self.vp}/complete/", format="json", **self.admin)
         self.assertEqual(r.status_code, 400)
+
+
+class ThongKeAPITest(DatTourBase):
+    """Thống kê: tiền thu - tiền hoàn, theo tháng, top tour, chỉ admin xem được."""
+
+    def setUp(self):
+        super().setUp()
+        _, self.admin = dang_nhap("admin@kt.vn", vai_tro="QUAN_TRI")
+
+    def dat_va_thu_tien(self, *tuoi):
+        don = self.client.post(self.url, self.du_lieu(*tuoi, phuong_thuc_tt="VAN_PHONG"),
+                               format="json", **self.auth).data["id"]
+        self.client.post(f"{self.url}{don}/confirm-payment/", {}, format="json", **self.admin)
+        return don
+
+    def test_khach_khong_xem_duoc(self):
+        r = self.client.get("/api/bookings/stats/", **self.auth)
+        self.assertEqual(r.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_tien_thu_tru_tien_hoan(self):
+        self.dat_va_thu_tien(30)          # thu 2.000.000
+        don2 = self.dat_va_thu_tien(30, 8)  # thu 2.000.000 + 1.500.000 = 3.500.000
+        # còn 40 ngày -> phí huỷ 0%, hoàn đủ 3.500.000
+        self.client.post(f"{self.url}{don2}/cancel/", {"ly_do": "x"}, format="json", **self.admin)
+        self.client.post(self.url, self.du_lieu(25), format="json", **self.auth)  # chưa trả tiền
+
+        r = self.client.get("/api/bookings/stats/", **self.admin)
+        self.assertEqual(r.status_code, status.HTTP_200_OK, r.data)
+        d = r.data
+        self.assertEqual(d["tien_thu"], 5_500_000)
+        self.assertEqual(d["tien_hoan"], 3_500_000)
+        self.assertEqual(d["doanh_thu"], 2_000_000)
+        self.assertEqual(d["so_don"], 3)
+        self.assertEqual(d["so_khach"], 2)  # đơn huỷ không tính khách
+        self.assertEqual(d["theo_trang_thai"],
+                         {"DA_XAC_NHAN": 1, "DA_HUY": 1, "CHO_THANH_TOAN": 1})
+        self.assertEqual(d["theo_phuong_thuc"], {"VAN_PHONG": 5_500_000})
+        self.assertEqual(len(d["theo_thang"]), 12)
+        thang_nay = d["theo_thang"][-1]
+        self.assertEqual((thang_nay["tien_thu"], thang_nay["doanh_thu"], thang_nay["so_don"]),
+                         (5_500_000, 2_000_000, 3))
+        self.assertEqual(d["top_tour"][0]["tien_thu"], 5_500_000)
+        self.assertEqual(d["top_tour"][0]["so_don"], 2)
+
+    def test_loc_theo_khoang_ngay(self):
+        self.dat_va_thu_tien(30)
+        r = self.client.get("/api/bookings/stats/", {"tu": "2020-01-01", "den": "2020-03-31"},
+                            **self.admin)
+        self.assertEqual((r.data["tien_thu"], len(r.data["theo_thang"])), (0, 3))
+        r = self.client.get("/api/bookings/stats/", {"tu": "2026-12-31", "den": "2026-01-01"},
+                            **self.admin)
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)

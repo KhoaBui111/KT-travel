@@ -7,6 +7,7 @@ from .views import (
     HoanThanhDonView,
     HuyDonView,
     ThanhToanVNPayView,
+    ThongKeView,
     VNPayIPNView,
     VNPayReturnView,
     XacNhanThanhToanView,
@@ -15,6 +16,7 @@ from .views import (
 urlpatterns = [
     path("", DonDatTourListCreateView.as_view(), name="don-dat-tour"),
     path("quote/", BaoGiaView.as_view(), name="bao-gia"),
+    path("stats/", ThongKeView.as_view(), name="thong-ke"),
     path("<int:pk>/", DonDatTourDetailView.as_view(), name="chi-tiet-don"),
     path("<int:pk>/cancel/", HuyDonView.as_view(), name="huy-don"),
     path("<int:pk>/vnpay/", ThanhToanVNPayView.as_view(), name="thanh-toan-vnpay"),

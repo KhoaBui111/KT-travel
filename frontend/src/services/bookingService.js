@@ -107,3 +107,9 @@ export const confirmPayment = (id, maGiaoDich) =>
 // Tour đã đi xong -> đơn "Hoàn thành"
 export const completeBooking = (id) =>
   request(`/bookings/${id}/complete/`, { method: 'POST' });
+
+// Thống kê doanh thu (admin). Không truyền tu/den -> 12 tháng gần nhất
+export const getStats = (loc = {}) => {
+  const qs = new URLSearchParams(Object.entries(loc).filter(([, v]) => v)).toString();
+  return request(`/bookings/stats/${qs ? `?${qs}` : ''}`);
+};
