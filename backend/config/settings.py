@@ -184,3 +184,9 @@ VNPAY_PAYMENT_URL = os.environ.get(
 VNPAY_RETURN_URL = os.environ.get(
     "VNPAY_RETURN_URL", "https://kt-travel.vercel.app/payment/vnpay-return"
 )
+
+
+# ---------------------------------------------------------------------------
+# Đăng nhập Google: OAuth Client ID (mã CÔNG KHAI, không phải bí mật) tạo ở Google Cloud Console.
+# Backend dùng để kiểm tra token Google gửi về đúng là cấp cho website của mình (audience).
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")

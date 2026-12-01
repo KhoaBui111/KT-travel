@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FiEye, FiEyeOff } from 'react-icons/fi';
-import { FcGoogle } from 'react-icons/fc';
+import GoogleLoginButton from './GoogleLoginButton';
 import { register } from '../../services/authService';
 import './RegisterPage.css';
 
@@ -58,12 +58,6 @@ const RegisterPage = () => {
     } finally {
       setLoading(false);
     }
-  };
-
-  // Đăng ký bằng Google cần OAuth thật (Google Cloud Console + backend xác minh id_token).
-  // Chưa làm -> báo rõ thay vì giả lập "thành công" mà không có tài khoản thật trong CSDL.
-  const handleGoogleRegister = () => {
-    alert('Đăng ký bằng Google sẽ được hỗ trợ sau. Vui lòng đăng ký bằng email.');
   };
 
   return (
@@ -215,10 +209,7 @@ const RegisterPage = () => {
         </div>
 
         {/* Google register */}
-        <button type="button" className="google-btn" onClick={handleGoogleRegister}>
-          <FcGoogle size={22} />
-          <span>Tiếp tục với Google</span>
-        </button>
+        <GoogleLoginButton text="signup_with" />
       </div>
     </div>
   );

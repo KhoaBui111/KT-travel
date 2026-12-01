@@ -1,6 +1,8 @@
 import secrets
 import string
 
+from django.conf import settings
+from django.contrib.auth.hashers import make_password
 from django.db.models import Count, Q
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
@@ -10,6 +12,7 @@ from .authentication import DaDangNhap, LaQuanTri, TokenTaiKhoan
 from .models import TaiKhoan
 from .serializers import (
     DangKySerializer,
+    DangNhapGoogleSerializer,
     DangNhapSerializer,
     DoiMatKhauSerializer,
     QuanLyTaiKhoanSerializer,
@@ -127,3 +130,65 @@ class DatLaiMatKhauView(QuanLyTaiKhoanMixin, APIView):
         tk.set_mat_khau(mk)  # chỉ lưu bản băm vào CSDL
         tk.save(update_fields=["mat_khau"])
         return Response({"mat_khau_tam": mk, "detail": f"Đã đặt lại mật khẩu cho {tk.email}."})
+
+
+# ---------------------------------------------------------------------------
+# Đăng nhập bằng Google (Google Identity Services)
+
+
+def xac_minh_google(credential):
+    """Kiểm tra ID token với khoá công khai của Google: đúng chữ ký, chưa hết hạn,
+    cấp cho đúng Client ID của mình. Trả về dict thông tin (email, name, ...)."""
+    from google.auth.transport import requests as google_requests
+    from google.oauth2 import id_token
+
+    return id_token.verify_oauth2_token(
+        credential, google_requests.Request(), settings.GOOGLE_CLIENT_ID
+    )
+
+
+class DangNhapGoogleView(APIView):
+    """POST /api/auth/google/ {"credential": "<ID token Google>"} -> {token, tai_khoan}
+    giống hệt đăng nhập thường. Email chưa có -> tự tạo tài khoản khách hàng."""
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        if not settings.GOOGLE_CLIENT_ID:
+            return Response({"detail": "Máy chủ chưa cấu hình đăng nhập Google."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        s = DangNhapGoogleSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        from google.auth import exceptions as google_exc
+
+        try:
+            info = xac_minh_google(s.validated_data["credential"])
+        except google_exc.TransportError:  # máy chủ không tải được khoá công khai của Google
+            return Response({"detail": "Không kết nối được Google, vui lòng thử lại sau."},
+                            status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        except (ValueError, google_exc.GoogleAuthError):
+            # sai chữ ký / hết hạn / không cấp cho website này / token hỏng
+            return Response({"detail": "Đăng nhập Google không hợp lệ, vui lòng thử lại."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if not info.get("email") or not info.get("email_verified"):
+            return Response({"detail": "Tài khoản Google chưa xác minh email."},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        email = info["email"].strip().lower()
+        tai_khoan = TaiKhoan.objects.filter(email__iexact=email).first()
+        if tai_khoan is None:
+            tai_khoan = TaiKhoan.objects.create(
+                email=email,
+                ho_ten=(info.get("name") or email.split("@")[0])[:100],
+                # không có mật khẩu: chuỗi "!..." không bao giờ khớp -> chỉ vào được bằng Google
+                # (muốn đăng nhập bằng mật khẩu thì nhờ admin "Cấp MK tạm")
+                mat_khau=make_password(None),
+            )
+        if tai_khoan.trang_thai != TaiKhoan.TrangThai.HOAT_DONG:
+            return Response({"detail": "Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        return Response({
+            "token": tao_token(tai_khoan),
+            "tai_khoan": ThongTinTaiKhoanSerializer(tai_khoan).data,
+        })

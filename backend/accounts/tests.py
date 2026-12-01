@@ -1,3 +1,6 @@
+from unittest.mock import patch
+
+from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -206,3 +209,63 @@ class QuanLyTaiKhoanAPITest(APITestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(self.client.post(f"{self.url}{self.khach.pk}/reset-password/",
                                           **self.auth_khach).status_code, 403)
+
+
+@override_settings(GOOGLE_CLIENT_ID="test-client-id.apps.googleusercontent.com")
+class DangNhapGoogleAPITest(APITestCase):
+    """Giả lập Google: thay xac_minh_google bằng hàm trả kết quả có sẵn."""
+
+    url = "/api/auth/google/"
+
+    def goi(self, info=None, loi=False):
+        def gia(credential):
+            if loi:
+                raise ValueError("Token used too late")
+            return info
+        with patch("accounts.views.xac_minh_google", side_effect=gia):
+            return self.client.post(self.url, {"credential": "jwt.gia.lap"}, format="json")
+
+    def test_email_moi_tu_tao_tai_khoan_khach(self):
+        r = self.goi({"email": "Moi.Nguoi@Gmail.com", "email_verified": True,
+                      "name": "Người Mới"})
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.data["tai_khoan"]["email"], "moi.nguoi@gmail.com")
+        self.assertEqual(r.data["tai_khoan"]["vai_tro"], "KHACH_HANG")
+        tk = TaiKhoan.objects.get(email="moi.nguoi@gmail.com")
+        self.assertFalse(tk.kiem_tra_mat_khau(""))  # không có mật khẩu dùng được
+        # token dùng được như đăng nhập thường
+        me = self.client.get("/api/auth/me/", HTTP_AUTHORIZATION=f"Bearer {r.data['token']}")
+        self.assertEqual(me.data["ho_ten"], "Người Mới")
+        # đăng nhập Google lần 2 -> không tạo trùng
+        self.goi({"email": "moi.nguoi@gmail.com", "email_verified": True, "name": "X"})
+        self.assertEqual(TaiKhoan.objects.filter(email="moi.nguoi@gmail.com").count(), 1)
+
+    def test_email_da_dang_ky_thi_vao_dung_tai_khoan_do(self):
+        tk = TaiKhoan(email="admin@kt.vn", ho_ten="Admin", vai_tro="QUAN_TRI")
+        tk.set_mat_khau("DuLich@2026")
+        tk.save()
+        r = self.goi({"email": "admin@kt.vn", "email_verified": True, "name": "Khác"})
+        self.assertEqual((r.data["tai_khoan"]["ma_tk"], r.data["tai_khoan"]["vai_tro"]),
+                         (tk.pk, "QUAN_TRI"))
+        self.assertTrue(TaiKhoan.objects.get(pk=tk.pk).kiem_tra_mat_khau("DuLich@2026"))
+
+    def test_tu_choi_token_sai_email_chua_xac_minh_va_tai_khoan_bi_khoa(self):
+        self.assertEqual(self.goi(loi=True).status_code, 400)
+        r = self.goi({"email": "a@gmail.com", "email_verified": False})
+        self.assertEqual(r.status_code, 400)
+        TaiKhoan.objects.create(email="khoa@gmail.com", ho_ten="K", mat_khau="!",
+                                trang_thai="BI_KHOA")
+        r = self.goi({"email": "khoa@gmail.com", "email_verified": True})
+        self.assertIn("bị khóa", r.data["detail"])
+
+    def test_khong_ket_noi_duoc_google(self):
+        from google.auth.exceptions import TransportError
+
+        with patch("accounts.views.xac_minh_google", side_effect=TransportError("mat mang")):
+            r = self.client.post(self.url, {"credential": "x"}, format="json")
+        self.assertEqual(r.status_code, 503)
+
+    @override_settings(GOOGLE_CLIENT_ID="")
+    def test_chua_cau_hinh(self):
+        r = self.client.post(self.url, {"credential": "x"}, format="json")
+        self.assertIn("chưa cấu hình", r.data["detail"])

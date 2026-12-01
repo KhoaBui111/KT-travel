@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FiEye, FiEyeOff } from 'react-icons/fi';
-import { FcGoogle } from 'react-icons/fc';
+import GoogleLoginButton from './GoogleLoginButton';
 import { login } from '../../services/authService';
 import './LoginPage.css';
 
@@ -30,11 +30,6 @@ const LoginPage = () => {
     } finally {
       setLoading(false);
     }
-  };
-
-  // Chưa có đăng nhập Google thật (OAuth) -> không giả lập đăng nhập (không có token, đặt tour sẽ lỗi)
-  const handleGoogleLogin = () => {
-    alert('Đăng nhập bằng Google sẽ được hỗ trợ sau. Vui lòng đăng nhập bằng email.');
   };
 
   return (
@@ -109,10 +104,7 @@ const LoginPage = () => {
         </div>
 
         {/* Google login */}
-        <button type="button" className="google-btn" onClick={handleGoogleLogin}>
-          <FcGoogle size={22} />
-          <span>Tiếp tục với Google</span>
-        </button>
+        <GoogleLoginButton text="continue_with" />
       </div>
     </div>
   );
