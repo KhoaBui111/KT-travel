@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, useLocation, Navigate } from 'react-router-dom';
 import Header from '../common/Header';
 import Stepper from '../common/Stepper';
-import { buildBookingPayload, quoteBooking } from '../../services/bookingService';
+import { buildBookingPayload, quoteBooking, getAgeGroups } from '../../services/bookingService';
 import './CustomerInfoPage.css';
 
 /**
@@ -12,19 +12,36 @@ import './CustomerInfoPage.css';
  * Bấm "Xác nhận thông tin" -> gọi API báo giá (/api/bookings/quote/) -> sang bước Xác nhận
  */
 
+// Nhóm tuổi mặc định (dùng tạm nếu chưa tải được bảng nhom_tuoi từ backend)
+const NHOM_MAC_DINH = [
+  { ten_nhom: 'Người lớn', tuoi_tu: 12, tuoi_den: 120 },
+  { ten_nhom: 'Trẻ em', tuoi_tu: 2, tuoi_den: 11 },
+  { ten_nhom: 'Em bé', tuoi_tu: 0, tuoi_den: 1 },
+];
+const THU_TU = ['Người lớn', 'Trẻ em', 'Em bé'];
+
 // Tạo sẵn các dòng hành khách theo số người lớn / trẻ em / em bé đã chọn ở trang chi tiết tour
+let maTam = 0;
 const taoHanhKhach = (adults, children, infants) => {
   const ds = [];
-  const them = (loai, soLuong, goiY) => {
-    for (let i = 1; i <= soLuong; i++) {
-      ds.push({ label: `${loai} ${i}`, hint: goiY, fullName: '', birthDate: '', gender: 'Nam' });
+  const them = (loai, soLuong) => {
+    for (let i = 0; i < soLuong; i++) {
+      ds.push({ key: ++maTam, loai, fullName: '', birthDate: '', gender: 'Nam' });
     }
   };
-  them('Người lớn', adults, 'từ 12 tuổi');
-  them('Trẻ em', children, '2 – 11 tuổi');
-  them('Em bé', infants, 'dưới 2 tuổi');
+  them('Người lớn', adults);
+  them('Trẻ em', children);
+  them('Em bé', infants);
   return ds;
 };
+
+// Tuổi tròn tại ngày khởi hành (cùng công thức với backend: services.tinh_tuoi)
+const tinhTuoi = (ngaySinh, taiNgay) => {
+  const [y1, m1, d1] = ngaySinh.split('-').map(Number);
+  const [y2, m2, d2] = taiNgay.split('-').map(Number);
+  return y2 - y1 - (m2 < m1 || (m2 === m1 && d2 < d1) ? 1 : 0);
+};
+const dinhDang = (iso) => iso.split('-').reverse().join('/');
 
 const CustomerInfoPage = () => {
   const navigate = useNavigate();
@@ -43,9 +60,36 @@ const CustomerInfoPage = () => {
     taoHanhKhach(bookingState.adults || 1, bookingState.children || 0, bookingState.infants || 0)
   );
   const [loading, setLoading] = useState(false);
+  const [cacNhom, setCacNhom] = useState(NHOM_MAC_DINH);
+
+  useEffect(() => {
+    getAgeGroups().then(setCacNhom).catch(() => {}); // lỗi mạng -> giữ quy tắc mặc định
+  }, []);
 
   // Vào thẳng URL mà không qua trang chi tiết tour -> quay về trang chủ
   if (!bookingState.departure) return <Navigate to="/" replace />;
+
+  const ngayDi = bookingState.departure.date; // 'YYYY-MM-DD'
+
+  // Kiểm tra ngày sinh có khớp nhóm đã chọn không. Trả null nếu khớp / chưa nhập.
+  const kiemTra = (p) => {
+    if (!p.birthDate) return null;
+    const tuoi = tinhTuoi(p.birthDate, ngayDi);
+    const dung = cacNhom.find((n) => n.tuoi_tu <= tuoi && tuoi <= n.tuoi_den);
+    if (!dung) return { tuoi, dung: null };
+    if (dung.ten_nhom === p.loai) return null;
+    return { tuoi, dung };
+  };
+  const nhomCuaLoai = (loai) => cacNhom.find((n) => n.ten_nhom === loai) || {};
+  const soLuong = (loai) => passengers.filter((p) => p.loai === loai).length;
+
+  // Đổi nhóm theo lựa chọn của khách (không tự đổi)
+  const chuyenNhom = (index, loaiMoi) => {
+    setPassengers((prev) => {
+      const moi = prev.map((p, i) => (i === index ? { ...p, loai: loaiMoi } : p));
+      return [...moi].sort((a, b) => THU_TU.indexOf(a.loai) - THU_TU.indexOf(b.loai));
+    });
+  };
 
   // Xử lý thay đổi input người liên hệ
   const handleChange = (e) => {
@@ -67,6 +111,20 @@ const CustomerInfoPage = () => {
   // Xử lý submit form: hỏi backend báo giá trước khi sang bước xác nhận
   const handleSubmit = async (e) => {
     e.preventDefault();
+    // Còn hành khách nhập ngày sinh lệch nhóm -> không gửi, báo rõ từng người
+    const loi = passengers
+      .map((p, i) => ({ p, i, kq: kiemTra(p) }))
+      .filter((x) => x.kq)
+      .map(({ p, i }) => `• Hành khách ${i + 1} (${p.fullName || p.loai})`);
+    if (loi.length) {
+      alert(
+        'Ngày sinh chưa khớp với nhóm khách đã chọn:\n' + loi.join('\n') +
+          '\n\nVui lòng sửa ngày sinh hoặc bấm nút chuyển nhóm ở ô cảnh báo màu vàng.'
+      );
+      return;
+    }
+    if (soLuong('Người lớn') < 1) return alert('Mỗi đơn cần ít nhất 1 người lớn.');
+    if (soLuong('Em bé') > soLuong('Người lớn')) return alert('Mỗi em bé phải đi kèm 1 người lớn.');
     setLoading(true);
     try {
       const quote = await quoteBooking(
@@ -197,45 +255,89 @@ const CustomerInfoPage = () => {
             ({bookingState.selectedDate}).
           </p>
 
-          {passengers.map((p, index) => (
-            <div className="passenger-card" key={p.label}>
-              <div className="passenger-title">
-                {p.label} <span>({p.hint})</span>
-              </div>
-              <div className="passenger-row">
-                <div className="form-group">
-                  <label>Họ tên</label>
-                  <input
-                    type="text"
-                    value={p.fullName}
-                    onChange={(e) => handlePassengerChange(index, 'fullName', e.target.value)}
-                    placeholder="Họ tên như trên giấy tờ"
-                    required
-                  />
+          <p className="section-hint">
+            Hiện có: {soLuong('Người lớn')} người lớn · {soLuong('Trẻ em')} trẻ em · {soLuong('Em bé')} em bé
+          </p>
+
+          {passengers.map((p, index) => {
+            const nhom = nhomCuaLoai(p.loai);
+            const thuTu = passengers.slice(0, index + 1).filter((x) => x.loai === p.loai).length;
+            const kq = kiemTra(p);
+            return (
+              <div
+                className="passenger-card"
+                key={p.key}
+                style={kq ? { borderColor: '#F5A623', boxShadow: '0 0 0 2px rgba(245,166,35,0.25)' } : undefined}
+              >
+                <div className="passenger-title">
+                  {p.loai} {thuTu} <span>({nhom.tuoi_tu}–{nhom.tuoi_den} tuổi tại ngày khởi hành)</span>
                 </div>
-                <div className="form-group">
-                  <label>Ngày sinh</label>
-                  <input
-                    type="date"
-                    value={p.birthDate}
-                    max={today}
-                    onChange={(e) => handlePassengerChange(index, 'birthDate', e.target.value)}
-                    required
-                  />
+                <div className="passenger-row">
+                  <div className="form-group">
+                    <label>Họ tên</label>
+                    <input
+                      type="text"
+                      value={p.fullName}
+                      onChange={(e) => handlePassengerChange(index, 'fullName', e.target.value)}
+                      placeholder="Họ tên như trên giấy tờ"
+                      required
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Ngày sinh</label>
+                    <input
+                      type="date"
+                      value={p.birthDate}
+                      max={today}
+                      onChange={(e) => handlePassengerChange(index, 'birthDate', e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Giới tính</label>
+                    <select
+                      value={p.gender}
+                      onChange={(e) => handlePassengerChange(index, 'gender', e.target.value)}
+                    >
+                      <option value="Nam">Nam</option>
+                      <option value="Nữ">Nữ</option>
+                    </select>
+                  </div>
                 </div>
-                <div className="form-group">
-                  <label>Giới tính</label>
-                  <select
-                    value={p.gender}
-                    onChange={(e) => handlePassengerChange(index, 'gender', e.target.value)}
+
+                {/* Cảnh báo ngày sinh lệch nhóm: KHÔNG tự đổi, để khách chọn */}
+                {kq && (
+                  <div
+                    role="alert"
+                    style={{ marginTop: 10, padding: '10px 12px', borderRadius: 8, background: '#FFF7E6', border: '1px solid #F5A623', fontSize: '0.92rem' }}
                   >
-                    <option value="Nam">Nam</option>
-                    <option value="Nữ">Nữ</option>
-                  </select>
-                </div>
+                    ⚠️ <strong>Ngày sinh có thể bị nhập sai.</strong> Sinh ngày {dinhDang(p.birthDate)} thì tới ngày
+                    khởi hành ({dinhDang(ngayDi)}) hành khách này <strong>{kq.tuoi} tuổi</strong>
+                    {kq.dung
+                      ? <>, thuộc nhóm <strong>{kq.dung.ten_nhom}</strong>, không phải <strong>{p.loai}</strong> như bạn đã chọn.</>
+                      : <>, không thuộc nhóm tuổi nào.</>}
+                    <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <span>Hãy sửa lại ngày sinh</span>
+                      {kq.dung && (
+                        <>
+                          <span>hoặc</span>
+                          <button
+                            type="button"
+                            className="link-btn"
+                            onClick={() => chuyenNhom(index, kq.dung.ten_nhom)}
+                            style={{ fontWeight: 700 }}
+                          >
+                            Chuyển hành khách này sang {kq.dung.ten_nhom}
+                          </button>
+                          <small style={{ color: '#888' }}>(giá sẽ tính lại theo nhóm mới)</small>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
 
           {/* Buttons */}
           <div className="form-buttons">

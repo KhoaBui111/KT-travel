@@ -7,7 +7,7 @@ from rest_framework.views import APIView
 from accounts.authentication import DaDangNhap, LaQuanTri, TokenTaiKhoan
 
 from . import services, thong_ke, vnpay
-from .models import DanhGia, DonDatTour
+from .models import DanhGia, DonDatTour, NhomTuoi
 from .serializers import (
     DanhGiaSerializer,
     DatTourDayDuSerializer,
@@ -49,6 +49,21 @@ class BaoGiaView(APIView):
                 for hk in gia["chi_tiet"]
             ],
         })
+
+
+class NhomTuoiView(APIView):
+    """GET /api/bookings/age-groups/ -> quy tắc nhóm tuổi (để trang đặt tour kiểm tra ngay
+    khi khách chọn ngày sinh, dùng ĐÚNG số liệu trong bảng nhom_tuoi, không ghi cứng)."""
+
+    authentication_classes = []
+    permission_classes = []
+
+    def get(self, request):
+        return Response([
+            {"ten_nhom": n.ten_nhom, "tuoi_tu": n.tuoi_tu, "tuoi_den": n.tuoi_den,
+             "ty_le_gia": float(n.ty_le_gia), "chiem_cho": n.chiem_cho}
+            for n in NhomTuoi.objects.all()
+        ])
 
 
 class DonCuaToiMixin:

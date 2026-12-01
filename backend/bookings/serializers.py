@@ -14,6 +14,9 @@ class HanhKhachVaoSerializer(serializers.Serializer):
     so_dien_thoai = serializers.CharField(
         max_length=15, required=False, allow_blank=True, allow_null=True
     )
+    # Nhóm khách đã chọn ở trang tour ("Người lớn" / "Trẻ em" / "Em bé").
+    # Có gửi -> ngày sinh phải khớp nhóm, KHÔNG tự đổi nhóm (báo lỗi để khách sửa).
+    nhom_du_kien = serializers.CharField(max_length=50, required=False, allow_blank=True)
 
     def validate_ho_ten(self, value):
         value = " ".join(value.split())

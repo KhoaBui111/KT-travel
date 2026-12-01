@@ -79,6 +79,13 @@ def bao_gia(lkh, hanh_khach):
         if nhom is None:
             loi = f"Hành khách {i}: tuổi {tuoi} không thuộc nhóm nào."
             raise ValidationError({"hanh_khach": loi})
+        du_kien = (hk.get("nhom_du_kien") or "").strip()
+        if du_kien and du_kien != nhom.ten_nhom:
+            raise ValidationError({"hanh_khach": (
+                f"Hành khách {i} ({hk['ho_ten']}) được chọn là {du_kien}, nhưng ngày sinh "
+                f"{hk['ngay_sinh']:%d/%m/%Y} ứng với {nhom.ten_nhom} ({tuoi} tuổi tại ngày khởi "
+                f"hành). Vui lòng sửa ngày sinh hoặc đổi hành khách sang nhóm {nhom.ten_nhom}."
+            )})
         don_gia = (lkh.gia_nguoi_lon * nhom.ty_le_gia / 100).quantize(
             Decimal(1), rounding=ROUND_HALF_UP
         )
