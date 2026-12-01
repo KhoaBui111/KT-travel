@@ -2,7 +2,7 @@ import re
 
 from rest_framework import serializers
 
-from .models import DonDatTour, HanhKhach, ThanhToan
+from .models import DanhGia, DonDatTour, HanhKhach, ThanhToan
 
 
 class HanhKhachVaoSerializer(serializers.Serializer):
@@ -71,6 +71,37 @@ class ThanhToanRaSerializer(serializers.ModelSerializer):
                   "trang_thai", "thoi_gian"]
 
 
+class DanhGiaSerializer(serializers.ModelSerializer):
+    """Dùng cho cả khách gửi đánh giá (so_sao, noi_dung) và hiển thị."""
+
+    so_sao = serializers.IntegerField(min_value=1, max_value=5)
+    noi_dung = serializers.CharField(max_length=2000, required=False, allow_blank=True,
+                                     allow_null=True)
+    ma_don = serializers.IntegerField(source="don_id", read_only=True)
+
+    class Meta:
+        model = DanhGia
+        fields = ["ma_dg", "so_sao", "noi_dung", "ngay_danh_gia", "ma_don"]
+        read_only_fields = ["ma_dg", "ngay_danh_gia", "ma_don"]
+
+
+class DanhGiaCongKhaiSerializer(DanhGiaSerializer):
+    """Hiện trên trang tour: chỉ tên rút gọn của người đánh giá (vd "Nguyễn V. A")."""
+
+    nguoi_danh_gia = serializers.SerializerMethodField()
+    ngay_khoi_hanh = serializers.DateField(source="don.lich_khoi_hanh.ngay_khoi_hanh")
+
+    def get_nguoi_danh_gia(self, obj):
+        ten = (obj.don.tai_khoan.ho_ten or "Khách").split()
+        if len(ten) <= 2:
+            return " ".join(ten)
+        return " ".join([ten[0], *[f"{t[0]}." for t in ten[1:-1]], ten[-1]])
+
+    class Meta(DanhGiaSerializer.Meta):
+        fields = ["ma_dg", "so_sao", "noi_dung", "ngay_danh_gia", "nguoi_danh_gia",
+                  "ngay_khoi_hanh"]
+
+
 class DonDatTourSerializer(serializers.ModelSerializer):
     id = serializers.IntegerField(source="ma_don")
     ma_tour = serializers.IntegerField(source="lich_khoi_hanh.tour.ma_tour")
@@ -84,6 +115,11 @@ class DonDatTourSerializer(serializers.ModelSerializer):
     duration = serializers.SerializerMethodField()
     email_tai_khoan = serializers.EmailField(source="tai_khoan.email")
     thanh_toan = ThanhToanRaSerializer(many=True)
+    danh_gia = serializers.SerializerMethodField()
+
+    def get_danh_gia(self, obj):
+        dg = getattr(obj, "danh_gia", None)  # OneToOne: chưa đánh giá -> không có thuộc tính
+        return DanhGiaSerializer(dg).data if dg else None
 
     def get_duration(self, obj):
         tour = obj.lich_khoi_hanh.tour
@@ -97,7 +133,7 @@ class DonDatTourSerializer(serializers.ModelSerializer):
             "ngay_dat", "han_giu_cho", "ho_ten_lien_he", "sdt_lien_he", "email_lien_he",
             "ghi_chu", "hanh_khach", "duration",
             "ngay_huy", "ly_do_huy", "phi_huy", "so_tien_hoan",
-            "email_tai_khoan", "thanh_toan",
+            "email_tai_khoan", "thanh_toan", "danh_gia",
         ]
         read_only_fields = fields
 

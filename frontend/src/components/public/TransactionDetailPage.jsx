@@ -8,9 +8,11 @@ import {
   previewCancel,
   cancelBooking,
   startVnpayPayment,
+  reviewBooking,
   TRANG_THAI_DON,
   PHUONG_THUC_TT
 } from '../../services/bookingService';
+import StarRating from '../common/StarRating';
 import './TransactionDetailPage.css';
 
 /**
@@ -30,6 +32,8 @@ const TransactionDetailPage = () => {
   const [booking, setBooking] = useState(null);
   const [error, setError] = useState('');
   const [cancelling, setCancelling] = useState(false);
+  const [soSao, setSoSao] = useState(0);
+  const [noiDung, setNoiDung] = useState('');
   const daDangNhap = !!localStorage.getItem('authToken');
 
   useEffect(() => {
@@ -66,6 +70,22 @@ const TransactionDetailPage = () => {
       await startVnpayPayment(booking.id); // chuyển sang trang VNPay
     } catch (err) {
       alert(err.message);
+      setCancelling(false);
+    }
+  };
+
+  // Đánh giá: chỉ đơn HOÀN THÀNH, mỗi đơn 1 lần (backend kiểm tra lại)
+  const handleReview = async (e) => {
+    e.preventDefault();
+    if (!soSao) return alert('Vui lòng chọn số sao.');
+    setCancelling(true);
+    try {
+      const danhGia = await reviewBooking(booking.id, soSao, noiDung);
+      setBooking({ ...booking, danh_gia: danhGia });
+      alert('Cảm ơn bạn đã đánh giá!');
+    } catch (err) {
+      alert(err.message);
+    } finally {
       setCancelling(false);
     }
   };
@@ -165,6 +185,41 @@ const TransactionDetailPage = () => {
             </div>
           ))}
         </div>
+
+        {/* Đánh giá tour (đơn đã hoàn thành) */}
+        {booking.trang_thai === 'HOAN_THANH' && (
+          <>
+            <h2 className="txn-detail-heading">Đánh giá chuyến đi</h2>
+            <div className="txn-info-box">
+              {booking.danh_gia ? (
+                <div>
+                  <StarRating value={booking.danh_gia.so_sao} />
+                  <span style={{ marginLeft: 8, color: '#888' }}>{ngayGio(booking.danh_gia.ngay_danh_gia)}</span>
+                  {booking.danh_gia.noi_dung && <p style={{ marginBottom: 0 }}>{booking.danh_gia.noi_dung}</p>}
+                </div>
+              ) : (
+                <form onSubmit={handleReview} style={{ display: 'grid', gap: 12 }}>
+                  <div>
+                    <StarRating value={soSao} onChange={setSoSao} size={28} />
+                    <span style={{ marginLeft: 8 }}>{soSao ? `${soSao}/5 sao` : 'Chọn số sao'}</span>
+                  </div>
+                  <textarea
+                    rows={3}
+                    maxLength={2000}
+                    placeholder="Chia sẻ cảm nhận về chuyến đi (không bắt buộc)"
+                    value={noiDung}
+                    onChange={(e) => setNoiDung(e.target.value)}
+                    style={{ padding: 10, borderRadius: 8, border: '1px solid #ddd', font: 'inherit' }}
+                  />
+                  <button type="submit" className="txn-back-btn" disabled={cancelling}
+                    style={{ border: 'none', cursor: 'pointer', justifySelf: 'start' }}>
+                    Gửi đánh giá
+                  </button>
+                </form>
+              )}
+            </div>
+          </>
+        )}
 
         {/* Nút quay lại + huỷ đơn */}
         <div className="txn-actions" style={{ gap: 12 }}>

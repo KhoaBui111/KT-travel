@@ -7,8 +7,9 @@ from rest_framework.views import APIView
 from accounts.authentication import DaDangNhap, TokenTaiKhoan
 
 from . import services, thong_ke, vnpay
-from .models import DonDatTour
+from .models import DanhGia, DonDatTour
 from .serializers import (
+    DanhGiaSerializer,
     DatTourDayDuSerializer,
     DatTourSerializer,
     DonDatTourSerializer,
@@ -58,7 +59,7 @@ class DonCuaToiMixin:
     def get_queryset(self):
         services.huy_don_qua_han()  # cập nhật trạng thái đơn quá hạn giữ chỗ
         qs = DonDatTour.objects.select_related(
-            "lich_khoi_hanh__tour", "tai_khoan"
+            "lich_khoi_hanh__tour", "tai_khoan", "danh_gia"
         ).prefetch_related("hanh_khach__nhom", "thanh_toan")
         if self.request.user.vai_tro == "QUAN_TRI":
             return qs  # quản trị viên xem được mọi đơn
@@ -241,3 +242,24 @@ class ThongKeView(APIView):
         if tu > den:
             raise exceptions.ValidationError({"tu": "Ngày bắt đầu phải trước ngày kết thúc."})
         return Response(thong_ke.thong_ke(tu, den))
+
+
+class DanhGiaView(DonCuaToiMixin, APIView):
+    """POST   /api/bookings/<id>/review/ {"so_sao": 5, "noi_dung": "..."} -> khách đánh giá
+    DELETE /api/bookings/<id>/review/ -> admin gỡ đánh giá không phù hợp"""
+
+    def post(self, request, pk):
+        don = generics.get_object_or_404(self.get_queryset(), pk=pk)
+        if don.tai_khoan_id != request.user.pk:  # admin xem được mọi đơn nhưng không đánh giá hộ
+            raise exceptions.PermissionDenied("Chỉ khách đã đặt đơn mới được đánh giá.")
+        s = DanhGiaSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        v = s.validated_data
+        dg = services.danh_gia_don(don, v["so_sao"], v.get("noi_dung"))
+        return Response(DanhGiaSerializer(dg).data, status=status.HTTP_201_CREATED)
+
+    def delete(self, request, pk):
+        LaQuanTri().has_permission(request, self)
+        don = generics.get_object_or_404(self.get_queryset(), pk=pk)
+        DanhGia.objects.filter(don=don).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

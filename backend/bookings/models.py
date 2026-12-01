@@ -161,3 +161,22 @@ class ThanhToan(models.Model):
 
     def __str__(self):
         return f"TT #{self.ma_tt} - đơn #{self.don_id}"
+
+
+class DanhGia(models.Model):
+    """Mỗi đơn HOÀN THÀNH được đánh giá tối đa 1 lần (ma_don UNIQUE -> quan hệ 1 - 0..1)."""
+
+    ma_dg = models.AutoField(primary_key=True)
+    so_sao = models.SmallIntegerField()  # 1..5
+    noi_dung = models.TextField(null=True, blank=True)
+    ngay_danh_gia = models.DateTimeField(default=timezone.now)
+    don = models.OneToOneField(
+        DonDatTour, on_delete=models.CASCADE, db_column="ma_don", related_name="danh_gia"
+    )
+
+    class Meta:
+        db_table = "danh_gia"
+        ordering = ["-ngay_danh_gia"]
+
+    def __str__(self):
+        return f"{self.so_sao}★ - đơn #{self.don_id}"

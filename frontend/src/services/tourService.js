@@ -25,6 +25,8 @@ async function request(path, options = {}) {
 
 export const getTours = () => request('/tours/');
 export const getTour = (id) => request(`/tours/${id}/`);
+// Đánh giá công khai của tour: { rating, review_count, so_sao: {1..5}, results: [...] }
+export const getTourReviews = (id) => request(`/tours/${id}/reviews/`);
 export const createTour = (tour) =>
   request('/tours/', { method: 'POST', body: JSON.stringify(tour) });
 export const updateTour = (id, tour) =>
@@ -57,8 +59,16 @@ export const formatDate = (iso) => {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
 };
 
+// Hôm nay dạng 'YYYY-MM-DD' theo giờ máy người dùng (so sánh chuỗi được vì cùng định dạng)
+const homNayISO = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 export const toPublicTour = (t) => {
   const image = t.image || DEFAULT_IMAGE;
+  // Khách chỉ thấy ngày khởi hành SAU hôm nay (backend cũng chặn đặt ngày đã qua)
+  const departures = (t.departures || []).filter((d) => d.date > homNayISO());
   return {
     ...t,
     image,
@@ -66,8 +76,8 @@ export const toPublicTour = (t) => {
     airline: t.airline || 'Đang cập nhật',
     country: t.country || 'Việt Nam',
     durationDays: t.durationDays ?? (parseInt(t.duration, 10) || 0), // "5 ngày 4 đêm" -> 5
-    dates: t.dates?.length ? t.dates.map(formatDate) : [],
-    departures: t.departures || [],
+    dates: departures.map((d) => formatDate(d.date)), // dates[i] luôn khớp departures[i]
+    departures,
     description: t.description || 'Lịch trình chi tiết đang được cập nhật.',
     highlights: t.highlights || [],
   };
