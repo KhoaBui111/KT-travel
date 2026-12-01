@@ -6,13 +6,14 @@ from rest_framework.views import APIView
 
 from accounts.authentication import DaDangNhap, TokenTaiKhoan
 
-from . import services, vnpay
+from . import services, thong_ke, vnpay
 from .models import DonDatTour
 from .serializers import (
     DatTourDayDuSerializer,
     DatTourSerializer,
     DonDatTourSerializer,
     HuyDonSerializer,
+    ThongKeSerializer,
     XacNhanThanhToanSerializer,
 )
 
@@ -221,3 +222,22 @@ class HoanThanhDonView(DonCuaToiMixin, APIView):
         don = generics.get_object_or_404(self.get_queryset(), pk=pk)
         services.hoan_thanh_don(don.pk)
         return Response(DonDatTourSerializer(self.get_queryset().get(pk=pk)).data)
+
+
+class ThongKeView(APIView):
+    """GET /api/bookings/stats/?tu=2026-01-01&den=2026-12-31 (admin).
+    Không truyền tu/den -> 12 tháng gần nhất."""
+
+    authentication_classes = [TokenTaiKhoan]
+    permission_classes = [DaDangNhap, LaQuanTri]
+
+    def get(self, request):
+        services.huy_don_qua_han()
+        s = ThongKeSerializer(data=request.query_params)
+        s.is_valid(raise_exception=True)
+        tu_md, den_md = thong_ke.khoang_mac_dinh()
+        tu = s.validated_data.get("tu") or tu_md
+        den = s.validated_data.get("den") or den_md
+        if tu > den:
+            raise exceptions.ValidationError({"tu": "Ngày bắt đầu phải trước ngày kết thúc."})
+        return Response(thong_ke.thong_ke(tu, den))
