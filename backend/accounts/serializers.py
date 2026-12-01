@@ -18,6 +18,8 @@ class DangKySerializer(serializers.ModelSerializer):
 
     def validate_email(self, value):
         email = value.strip().lower()
+        if email.endswith(".invalid"):  # đuôi dành riêng cho tài khoản đã huỷ (ẩn danh)
+            raise serializers.ValidationError("Email không hợp lệ.")
         if TaiKhoan.objects.filter(email__iexact=email).exists():
             raise serializers.ValidationError("Email này đã được đăng ký.")
         return email

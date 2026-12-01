@@ -2,7 +2,8 @@ import secrets
 import string
 
 from django.conf import settings
-from django.contrib.auth.hashers import make_password
+from django.contrib.auth.hashers import is_password_usable, make_password
+from django.db import transaction
 from django.db.models import Count, Q
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
@@ -48,14 +49,65 @@ class DangNhapView(APIView):
         )
 
 
+# Tài khoản đã huỷ nhưng còn đơn cũ -> ẩn danh hoá với email dạng này (đuôi .invalid không bao
+# giờ là email thật). Danh sách tài khoản của admin bỏ qua các email này.
+DUOI_EMAIL_DA_HUY = "@kttravel.invalid"
+
+
 class ToiView(APIView):
-    """GET /api/auth/me/  (gửi kèm Authorization: Bearer <token>) -> thông tin của tôi."""
+    """GET    /api/auth/me/  (gửi kèm Authorization: Bearer <token>) -> thông tin của tôi.
+    DELETE /api/auth/me/ {"xac_nhan": "<mật khẩu>"} -> khách tự HUỶ TÀI KHOẢN.
+           Tài khoản chỉ đăng nhập Google (không có mật khẩu) thì xac_nhan = email.
+      - Còn đơn CHO_THANH_TOAN / DA_XAC_NHAN -> từ chối (phải huỷ hoặc đi xong trước)
+      - Chưa từng có đơn -> xoá hẳn khỏi CSDL
+      - Chỉ có đơn cũ (HOAN_THANH / DA_HUY) -> ẩn danh hoá + khoá vĩnh viễn, giữ đơn để
+        đối soát doanh thu (CSDL không cho xoá tài khoản còn đơn: ON DELETE RESTRICT)
+    """
 
     authentication_classes = [TokenTaiKhoan]
     permission_classes = [DaDangNhap]
 
     def get(self, request):
         return Response(ThongTinTaiKhoanSerializer(request.user).data)
+
+    @transaction.atomic
+    def delete(self, request):
+        tk = TaiKhoan.objects.select_for_update().get(pk=request.user.pk)
+        xac_nhan = request.data.get("xac_nhan") or ""
+        if tk.vai_tro == TaiKhoan.VaiTro.QUAN_TRI:
+            return Response({"detail": "Tài khoản quản trị không tự huỷ được. "
+                                       "Nhờ quản trị viên khác hạ quyền trước."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if is_password_usable(tk.mat_khau):
+            dung = tk.kiem_tra_mat_khau(xac_nhan)
+            loi = "Mật khẩu không đúng."
+        else:  # tạo bằng Google, chưa có mật khẩu
+            dung = xac_nhan.strip().lower() == tk.email.lower()
+            loi = "Email xác nhận không khớp."
+        if not dung:
+            return Response({"detail": loi}, status=status.HTTP_400_BAD_REQUEST)
+
+        don = tk.don_dat.all()
+        dang_mo = don.filter(trang_thai__in=["CHO_THANH_TOAN", "DA_XAC_NHAN"]).count()
+        if dang_mo:
+            return Response({"detail": (
+                f"Bạn còn {dang_mo} đơn đang chờ thanh toán hoặc chưa đi. "
+                "Hãy huỷ các đơn đó (hoặc đợi chuyến đi hoàn thành) rồi mới huỷ tài khoản.")},
+                status=status.HTTP_400_BAD_REQUEST)
+
+        if not don.exists():
+            tk.delete()
+            return Response({"detail": "Tài khoản của bạn đã được xoá vĩnh viễn."})
+
+        # Có đơn cũ: xoá thông tin cá nhân trên tài khoản, khoá vĩnh viễn
+        tk.email = f"xoa-{tk.pk}{DUOI_EMAIL_DA_HUY}"
+        tk.ho_ten = "Tài khoản đã huỷ"
+        tk.so_dien_thoai = tk.dia_chi = tk.ngay_sinh = None
+        tk.mat_khau = make_password(None)
+        tk.trang_thai = TaiKhoan.TrangThai.BI_KHOA
+        tk.save()
+        return Response({"detail": "Tài khoản của bạn đã được huỷ. Lịch sử đơn cũ được giữ "
+                                   "lại ẩn danh để đối soát."})
 
 
 class DoiMatKhauView(APIView):
@@ -90,7 +142,8 @@ class DanhSachTaiKhoanView(QuanLyTaiKhoanMixin, generics.ListAPIView):
     """GET /api/auth/users/?q=..&vai_tro=..&trang_thai=.. (admin)"""
 
     def get_queryset(self):
-        qs = super().get_queryset()
+        # tài khoản khách đã tự huỷ (ẩn danh hoá) không hiện cho admin nữa
+        qs = super().get_queryset().exclude(email__endswith=DUOI_EMAIL_DA_HUY)
         p = self.request.query_params
         if p.get("vai_tro"):
             qs = qs.filter(vai_tro=p["vai_tro"])
