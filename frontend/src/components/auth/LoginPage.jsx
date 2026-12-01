@@ -32,14 +32,9 @@ const LoginPage = () => {
     }
   };
 
+  // Chưa có đăng nhập Google thật (OAuth) -> không giả lập đăng nhập (không có token, đặt tour sẽ lỗi)
   const handleGoogleLogin = () => {
-    localStorage.setItem('isLoggedIn', 'true');
-    localStorage.setItem('userEmail', 'user@gmail.com');
-    localStorage.setItem('userName', 'Khách hàng');
-    localStorage.setItem('userRole', 'user');
-    window.dispatchEvent(new Event('authChange'));
-    alert('Đăng nhập Google thành công!');
-    navigate('/');
+    alert('Đăng nhập bằng Google sẽ được hỗ trợ sau. Vui lòng đăng nhập bằng email.');
   };
 
   return (
