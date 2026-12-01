@@ -8,7 +8,11 @@ import { loginWithGoogle } from '../../services/authService';
  *   -> POST /api/auth/google/ -> backend xác minh chữ ký với Google -> trả token của web.
  * Client ID là mã công khai (không phải mật khẩu): REACT_APP_GOOGLE_CLIENT_ID hoặc hằng số dưới.
  */
-export const GOOGLE_CLIENT_ID = process.env.REACT_APP_GOOGLE_CLIENT_ID || '';
+// Client ID của project Google Cloud "KT Travel" — mã CÔNG KHAI (Google gửi kèm trong trang web),
+// KHÔNG phải Client secret. Muốn đổi thì đặt REACT_APP_GOOGLE_CLIENT_ID.
+export const GOOGLE_CLIENT_ID =
+  process.env.REACT_APP_GOOGLE_CLIENT_ID ||
+  '858109866105-7l3bg4im26pu89b5dhvloo7tcfk42nf4.apps.googleusercontent.com';
 
 let taiScript = null; // chỉ tải script Google 1 lần cho cả trang
 const taiGoogle = () => {
