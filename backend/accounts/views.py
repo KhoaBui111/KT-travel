@@ -104,10 +104,35 @@ class DanhSachTaiKhoanView(QuanLyTaiKhoanMixin, generics.ListAPIView):
 
 
 class SuaTaiKhoanView(QuanLyTaiKhoanMixin, generics.UpdateAPIView):
-    """PATCH /api/auth/users/<id>/ {"vai_tro": "QUAN_TRI"} hoặc {"trang_thai": "BI_KHOA"} (admin).
-    Khoá tài khoản -> token cũ của người đó bị từ chối ngay ở lần gọi API kế tiếp."""
+    """PATCH  /api/auth/users/<id>/ {"vai_tro": "QUAN_TRI"} hoặc {"trang_thai": "BI_KHOA"} (admin).
+           Khoá tài khoản -> token cũ của người đó bị từ chối ngay ở lần gọi API kế tiếp.
+    DELETE /api/auth/users/<id>/ {"xac_nhan": "<email của tài khoản>"} (admin): XOÁ VĨNH VIỄN.
+           Chỉ xoá được tài khoản khách CHƯA có đơn nào (giữ nguyên lịch sử giao dịch, doanh thu).
+    """
 
-    http_method_names = ["patch"]
+    http_method_names = ["patch", "delete"]
+
+    def delete(self, request, *args, **kwargs):
+        return self.destroy(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        tk = self.get_object()
+        if tk.pk == request.user.pk:
+            loi = "Không thể tự xoá tài khoản của chính mình."
+        elif tk.vai_tro == TaiKhoan.VaiTro.QUAN_TRI:
+            loi = "Không xoá trực tiếp tài khoản quản trị viên. Hãy hạ quyền trước."
+        elif tk.so_don:
+            loi = (f"Tài khoản có {tk.so_don} đơn đặt tour nên không thể xoá vĩnh viễn "
+                   "(cần giữ lịch sử giao dịch, doanh thu). Hãy dùng chức năng Khoá.")
+        elif (request.data.get("xac_nhan") or "").strip().lower() != tk.email.lower():
+            loi = "Email xác nhận không khớp. Gõ đúng email của tài khoản để xoá."
+        else:
+            loi = None
+        if loi:
+            return Response({"detail": loi}, status=status.HTTP_400_BAD_REQUEST)
+        email = tk.email
+        tk.delete()  # CSDL vẫn chặn (ON DELETE RESTRICT) nếu lỡ có đơn -> không mất dữ liệu
+        return Response({"detail": f"Đã xoá vĩnh viễn tài khoản {email}."})
 
 
 def tao_mat_khau_tam(do_dai=12):

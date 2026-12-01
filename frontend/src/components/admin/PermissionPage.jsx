@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { FaCrown, FaUser, FaLock } from 'react-icons/fa';
 import { FiSearch } from 'react-icons/fi';
 import Sidebar from '../common/Sidebar';
-import { listUsers, updateUser, resetUserPassword } from '../../services/authService';
+import { listUsers, updateUser, resetUserPassword, deleteUser } from '../../services/authService';
 import './PermissionPage.css';
 
 /**
@@ -10,6 +10,7 @@ import './PermissionPage.css';
  *  GET   /api/auth/users/?q=..&vai_tro=..&trang_thai=..
  *  PATCH /api/auth/users/<id>/                {vai_tro} | {trang_thai}
  *  POST  /api/auth/users/<id>/reset-password/  -> mật khẩu tạm (hiện 1 lần)
+ *  DELETE /api/auth/users/<id>/ {xac_nhan: email} -> xoá vĩnh viễn (chỉ khách CHƯA có đơn)
  * Backend chặn: khách gọi (403), tự khoá / tự hạ quyền chính mình (400).
  */
 const PermissionPage = () => {
@@ -75,6 +76,25 @@ const PermissionPage = () => {
       );
     } catch (err) {
       alert(err.message);
+    } finally {
+      setDangXuLy(null);
+    }
+  };
+
+  // Xoá vĩnh viễn: phải gõ lại email (tránh bấm nhầm). Khách đã có đơn -> backend từ chối, gợi ý Khoá
+  const handleDelete = async (tk) => {
+    const xacNhan = window.prompt(
+      `XOÁ VĨNH VIỄN tài khoản ${tk.email}?\nThao tác này KHÔNG THỂ hoàn tác.\n\n` +
+        'Gõ lại đúng email của tài khoản để xác nhận:'
+    );
+    if (xacNhan === null) return; // bấm Huỷ
+    setDangXuLy(tk.ma_tk);
+    try {
+      const { detail } = await deleteUser(tk.ma_tk, xacNhan);
+      setDs((cu) => cu.filter((x) => x.ma_tk !== tk.ma_tk));
+      alert(detail);
+    } catch (err) {
+      alert(err.message); // vd: "Tài khoản có 2 đơn đặt tour nên không thể xoá vĩnh viễn..."
     } finally {
       setDangXuLy(null);
     }
@@ -175,6 +195,19 @@ const PermissionPage = () => {
                           <button className="btn-perm btn-password" onClick={() => handleReset(tk)} disabled={ban}>
                             Cấp MK tạm 🔑
                           </button>
+                          {!laAdmin && (
+                            <button
+                              className="btn-perm btn-demote"
+                              onClick={() => handleDelete(tk)}
+                              disabled={ban || tk.so_don > 0}
+                              title={tk.so_don > 0
+                                ? `Có ${tk.so_don} đơn đặt tour: không xoá được (giữ lịch sử giao dịch), hãy dùng Khoá`
+                                : 'Xoá vĩnh viễn tài khoản này'}
+                              style={tk.so_don > 0 ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
+                            >
+                              Xoá 🗑
+                            </button>
+                          )}
                         </>
                       )}
                     </td>
