@@ -113,3 +113,7 @@ export const updateUser = (id, thayDoi) =>
 // Cấp mật khẩu tạm -> { mat_khau_tam } (chỉ hiện 1 lần, CSDL chỉ lưu bản băm)
 export const resetUserPassword = (id) =>
   adminRequest(`/auth/users/${id}/reset-password/`, { method: 'POST' });
+
+// XOÁ VĨNH VIỄN (chỉ khách chưa có đơn). xacNhan = gõ lại đúng email của tài khoản
+export const deleteUser = (id, xacNhan) =>
+  adminRequest(`/auth/users/${id}/`, { method: 'DELETE', body: { xac_nhan: xacNhan } });

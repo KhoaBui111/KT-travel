@@ -33,30 +33,50 @@ const taiGoogle = () => {
   return taiScript;
 };
 
+// Google chỉ cho initialize() 1 lần mỗi trang. Mỗi nút đang hiển thị gắn hàm xử lý của nó vào đây.
+let xuLyKetQua = null;
+let daKhoiTao = false;
+const khoiTao = () => {
+  if (daKhoiTao) return;
+  window.google.accounts.id.initialize({
+    client_id: GOOGLE_CLIENT_ID,
+    callback: (resp) => xuLyKetQua && xuLyKetQua(resp),
+    ux_mode: 'popup',
+    auto_select: false,
+  });
+  daKhoiTao = true;
+};
+
 const GoogleLoginButton = ({ text = 'continue_with' }) => {
   const navigate = useNavigate();
   const oNut = useRef(null);
   const [loi, setLoi] = useState('');
+  const [dangXuLy, setDangXuLy] = useState(false);
 
   useEffect(() => {
     if (!GOOGLE_CLIENT_ID) return undefined;
     let conHieuLuc = true;
+    // Google trả credential -> gửi backend. Lỗi hiện NGAY TRÊN TRANG (không chỉ alert, vì có
+    // trình duyệt chặn hộp thoại -> người dùng tưởng nút "không bấm được").
+    xuLyKetQua = async ({ credential }) => {
+      setLoi('');
+      setDangXuLy(true);
+      try {
+        const user = await loginWithGoogle(credential);
+        navigate(user.role === 'admin' ? '/admin/dashboard' : '/');
+      } catch (err) {
+        if (conHieuLuc) setLoi(err.message); // vd: "Tài khoản đã bị khóa..."
+      } finally {
+        if (conHieuLuc) setDangXuLy(false);
+      }
+    };
     taiGoogle()
       .then(() => {
         if (!conHieuLuc || !oNut.current) return;
-        window.google.accounts.id.initialize({
-          client_id: GOOGLE_CLIENT_ID,
-          callback: async ({ credential }) => {
-            try {
-              const user = await loginWithGoogle(credential);
-              navigate(user.role === 'admin' ? '/admin/dashboard' : '/');
-            } catch (err) {
-              alert(err.message); // vd: "Tài khoản đã bị khóa..."
-            }
-          },
-        });
+        khoiTao();
         window.google.accounts.id.renderButton(oNut.current, {
           theme: 'outline', size: 'large', text, shape: 'pill', locale: 'vi', width: 320,
+          click_listener: () => setLoi(''),
         });
       })
       .catch((err) => conHieuLuc && setLoi(err.message));
@@ -75,7 +95,12 @@ const GoogleLoginButton = ({ text = 'continue_with' }) => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
       <div ref={oNut} />
-      {loi && <small style={{ color: '#e53935' }}>{loi}</small>}
+      {dangXuLy && <small style={{ color: '#555' }}>Đang đăng nhập...</small>}
+      {loi && (
+        <small role="alert" style={{ color: '#e53935', textAlign: 'center', maxWidth: 340 }}>
+          ⚠️ {loi}
+        </small>
+      )}
     </div>
   );
 };
