@@ -1,9 +1,12 @@
 from django.db import IntegrityError, transaction
-from django.db.models import ProtectedError
+from django.db.models import Avg, Count, ProtectedError
 from rest_framework import status, viewsets
+from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from accounts.authentication import LaQuanTriHoacChiDoc, TokenTaiKhoan
+from bookings.models import DanhGia
+from bookings.serializers import DanhGiaCongKhaiSerializer
 from bookings.services import huy_don_qua_han
 
 from .models import Tour
@@ -20,12 +23,32 @@ class TourViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         huy_don_qua_han()  # nhả chỗ của các đơn quá hạn giữ chỗ -> số chỗ hiển thị luôn đúng
-        return super().get_queryset()
+        return super().get_queryset().annotate(
+            diem_tb=Avg("lich_khoi_hanh__don_dat__danh_gia__so_sao"),
+            so_danh_gia=Count("lich_khoi_hanh__don_dat__danh_gia", distinct=True),
+        )
 
     def get_serializer_class(self):
         if self.action == "list":
             return TourListSerializer
         return TourSerializer
+
+    @action(detail=True, methods=["get"])
+    def reviews(self, request, pk=None):
+        """GET /api/tours/<id>/reviews/ -> đánh giá của khách đã đi tour này (công khai)."""
+        tour = self.get_object()
+        ds = DanhGia.objects.filter(don__lich_khoi_hanh__tour=tour).select_related(
+            "don__tai_khoan", "don__lich_khoi_hanh"
+        )
+        so_sao = {i: 0 for i in range(1, 6)}
+        for dg in ds:
+            so_sao[dg.so_sao] += 1
+        return Response({
+            "rating": round(float(tour.diem_tb), 1) if tour.diem_tb is not None else None,
+            "review_count": tour.so_danh_gia,
+            "so_sao": so_sao,  # phân bố: {5: 3, 4: 1, ...}
+            "results": DanhGiaCongKhaiSerializer(ds, many=True).data,
+        })
 
     def destroy(self, request, *args, **kwargs):
         tour = self.get_object()

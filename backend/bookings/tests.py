@@ -398,3 +398,65 @@ class ThongKeAPITest(DatTourBase):
         r = self.client.get("/api/bookings/stats/", {"tu": "2026-12-31", "den": "2026-01-01"},
                             **self.admin)
         self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class DanhGiaAPITest(DatTourBase):
+    """Đánh giá: chỉ đơn hoàn thành, 1 lần/đơn, chính chủ; trang tour hiện điểm trung bình."""
+
+    def setUp(self):
+        super().setUp()
+        self.khach.ho_ten = "Nguyễn Văn An"
+        self.khach.save()
+        _, self.admin = dang_nhap("admin@kt.vn", vai_tro="QUAN_TRI")
+        self.don = self.client.post(self.url, self.du_lieu(30, phuong_thuc_tt="VAN_PHONG"),
+                                    format="json", **self.auth).data["id"]
+        self.url_dg = f"{self.url}{self.don}/review/"
+
+    def hoan_thanh(self):
+        self.client.post(f"{self.url}{self.don}/confirm-payment/", {}, format="json", **self.admin)
+        self.lkh.ngay_khoi_hanh = date.today() - timedelta(days=5)
+        self.lkh.ngay_ket_thuc = date.today() - timedelta(days=3)
+        self.lkh.save()
+        self.client.post(f"{self.url}{self.don}/complete/", format="json", **self.admin)
+
+    def test_chua_hoan_thanh_thi_khong_danh_gia_duoc(self):
+        r = self.client.post(self.url_dg, {"so_sao": 5}, format="json", **self.auth)
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("hoàn thành", r.data["detail"])
+
+    def test_danh_gia_va_hien_tren_trang_tour(self):
+        self.hoan_thanh()
+        r = self.client.post(self.url_dg, {"so_sao": 6}, format="json", **self.auth)
+        self.assertEqual(r.status_code, 400)  # ngoài 1..5
+        r = self.client.post(self.url_dg, {"so_sao": 4, "noi_dung": "  Đẹp, HDV vui  "},
+                             format="json", **self.auth)
+        self.assertEqual(r.status_code, status.HTTP_201_CREATED, r.data)
+        self.assertEqual(r.data["noi_dung"], "Đẹp, HDV vui")
+        # lần 2 -> lỗi; đơn trả về kèm đánh giá
+        self.assertEqual(self.client.post(self.url_dg, {"so_sao": 1}, format="json",
+                                          **self.auth).status_code, 400)
+        self.assertEqual(self.client.get(f"{self.url}{self.don}/", **self.auth)
+                         .data["danh_gia"]["so_sao"], 4)
+
+        ma_tour = self.lkh.tour.ma_tour
+        tour = self.client.get(f"/api/tours/{ma_tour}/").data
+        self.assertEqual((tour["rating"], tour["review_count"]), (4.0, 1))
+        ds = self.client.get(f"/api/tours/{ma_tour}/reviews/").data  # không cần đăng nhập
+        self.assertEqual(ds["so_sao"][4], 1)  # phân bố số sao
+        self.assertEqual(ds["results"][0]["nguoi_danh_gia"], "Nguyễn V. An")
+        self.assertEqual(self.client.get("/api/tours/").data[0]["rating"], 4.0)
+
+    def test_nguoi_khac_va_admin_khong_danh_gia_ho(self):
+        self.hoan_thanh()
+        _, khac = dang_nhap("khac@kt.vn")
+        self.assertEqual(self.client.post(self.url_dg, {"so_sao": 1}, format="json",
+                                          **khac).status_code, 404)
+        self.assertEqual(self.client.post(self.url_dg, {"so_sao": 1}, format="json",
+                                          **self.admin).status_code, 403)
+
+    def test_admin_go_danh_gia(self):
+        self.hoan_thanh()
+        self.client.post(self.url_dg, {"so_sao": 1, "noi_dung": "spam"}, format="json", **self.auth)
+        self.assertEqual(self.client.delete(self.url_dg, **self.auth).status_code, 403)
+        self.assertEqual(self.client.delete(self.url_dg, **self.admin).status_code, 204)
+        self.assertIsNone(self.client.get(f"/api/tours/{self.lkh.tour.ma_tour}/").data["rating"])

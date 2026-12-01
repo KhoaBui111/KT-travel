@@ -9,9 +9,11 @@ import {
   completeBooking,
   previewCancel,
   cancelBooking,
+  deleteReview,
   TRANG_THAI_DON,
   PHUONG_THUC_TT
 } from '../../services/bookingService';
+import StarRating from '../common/StarRating';
 import '../public/TransactionDetailPage.css'; // class màu trạng thái (status-*)
 import './CustomerDetailPage.css';
 
@@ -85,6 +87,14 @@ const CustomerDetailPage = () => {
     } catch (err) {
       alert(err.message);
     }
+  };
+
+  const handleDeleteReview = () => {
+    if (!window.confirm('Gỡ đánh giá này khỏi trang tour?')) return;
+    thucHien(async () => {
+      await deleteReview(booking.id);
+      return { ...booking, danh_gia: null };
+    }, 'Đã gỡ đánh giá.');
   };
 
   if (error || !booking) {
@@ -194,6 +204,20 @@ const CustomerDetailPage = () => {
               ))}
             </div>
           </div>
+
+          {/* Đánh giá của khách */}
+          {booking.danh_gia && (
+            <div className="detail-section">
+              <h3 className="detail-section-title">Đánh giá của khách</h3>
+              <p>
+                <StarRating value={booking.danh_gia.so_sao} /> {booking.danh_gia.so_sao}/5 · {ngayGio(booking.danh_gia.ngay_danh_gia)}
+              </p>
+              {booking.danh_gia.noi_dung && <p>{booking.danh_gia.noi_dung}</p>}
+              <button className="btn-delete" onClick={handleDeleteReview} disabled={dangXuLy}>
+                Gỡ đánh giá
+              </button>
+            </div>
+          )}
 
           {/* Lịch sử thanh toán */}
           <div className="detail-section">

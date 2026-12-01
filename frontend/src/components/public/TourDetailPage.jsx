@@ -5,7 +5,8 @@ import { MdFlight } from 'react-icons/md';
 import { FaPlus, FaMinus, FaCheckCircle } from 'react-icons/fa';
 import Header from '../common/Header';
 import { formatCurrency } from '../../data/mockData';
-import { getPublicTour } from '../../services/tourService';
+import { getPublicTour, getTourReviews } from '../../services/tourService';
+import StarRating from '../common/StarRating';
 import './TourDetailPage.css';
 
 /**
@@ -18,6 +19,11 @@ const TourDetailPage = () => {
 
   // Lấy tour theo ID từ API
   const [tour, setTour] = useState(null);
+  const [reviews, setReviews] = useState(null); // đánh giá của khách đã đi tour
+
+  useEffect(() => {
+    getTourReviews(id).then(setReviews).catch(() => setReviews(null));
+  }, [id]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -147,6 +153,12 @@ const TourDetailPage = () => {
           {/* Cột phải: Thông tin tour */}
           <div className="tour-info-panel">
             <h1 className="tour-detail-title">{tour.name}</h1>
+            {tour.review_count > 0 && (
+              <p style={{ margin: '4px 0 12px' }}>
+                <StarRating value={tour.rating} /> <strong>{tour.rating}</strong>/5
+                <span style={{ color: '#888' }}> ({tour.review_count} đánh giá)</span>
+              </p>
+            )}
 
             {/* Giá */}
             <div className="tour-price-box">
@@ -317,6 +329,32 @@ const TourDetailPage = () => {
                 ))}
               </ul>
             </div>
+          )}
+        </div>
+
+        {/* Đánh giá của khách */}
+        <div className="tour-description-section">
+          <h2 className="tour-desc-heading">Đánh giá của khách</h2>
+          {!reviews || reviews.review_count === 0 ? (
+            <p className="tour-desc-text">Chưa có đánh giá. Hãy là người đầu tiên trải nghiệm tour này!</p>
+          ) : (
+            <>
+              <p style={{ fontSize: '1.1rem' }}>
+                <StarRating value={reviews.rating} size={22} /> <strong>{reviews.rating}/5</strong>
+                <span style={{ color: '#888' }}> · {reviews.review_count} đánh giá</span>
+              </p>
+              {reviews.results.map((dg) => (
+                <div key={dg.ma_dg} style={{ borderTop: '1px solid #eee', padding: '12px 0' }}>
+                  <div>
+                    <strong>{dg.nguoi_danh_gia}</strong> <StarRating value={dg.so_sao} size={14} />
+                    <span style={{ color: '#888', fontSize: '0.85rem' }}>
+                      {' '}· đi ngày {new Date(dg.ngay_khoi_hanh).toLocaleDateString('vi-VN')}
+                    </span>
+                  </div>
+                  {dg.noi_dung && <p style={{ margin: '6px 0 0' }}>{dg.noi_dung}</p>}
+                </div>
+              ))}
+            </>
           )}
         </div>
       </div>

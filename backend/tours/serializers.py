@@ -96,6 +96,10 @@ class TourSerializer(serializers.ModelSerializer):
         data = super().to_representation(obj)
         data["duration"] = f"{obj.so_ngay} ngày {obj.so_dem} đêm"
         data["dates"] = [lkh.ngay_khoi_hanh.isoformat() for lkh in self._lich_dang_mo(obj)]
+        # điểm đánh giá: TourViewSet gắn sẵn bằng annotate (tạo mới tour thì chưa có -> null / 0)
+        diem = getattr(obj, "diem_tb", None)
+        data["rating"] = round(float(diem), 1) if diem is not None else None
+        data["review_count"] = getattr(obj, "so_danh_gia", 0)
         return data
 
     def get_image(self, obj):

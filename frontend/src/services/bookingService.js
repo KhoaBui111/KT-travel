@@ -113,3 +113,14 @@ export const getStats = (loc = {}) => {
   const qs = new URLSearchParams(Object.entries(loc).filter(([, v]) => v)).toString();
   return request(`/bookings/stats/${qs ? `?${qs}` : ''}`);
 };
+
+// ----- Đánh giá -----
+// Khách đánh giá đơn đã HOÀN THÀNH (mỗi đơn 1 lần)
+export const reviewBooking = (id, soSao, noiDung) =>
+  request(`/bookings/${id}/review/`, {
+    method: 'POST',
+    body: { so_sao: soSao, noi_dung: noiDung || '' },
+  });
+
+// Admin gỡ đánh giá không phù hợp
+export const deleteReview = (id) => request(`/bookings/${id}/review/`, { method: 'DELETE' });

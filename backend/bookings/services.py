@@ -27,7 +27,7 @@ from rest_framework.exceptions import ValidationError
 
 from tours.models import LichKhoiHanh
 
-from .models import ChinhSachHuy, DonDatTour, HanhKhach, NhomTuoi, ThamSo, ThanhToan
+from .models import ChinhSachHuy, DanhGia, DonDatTour, HanhKhach, NhomTuoi, ThamSo, ThanhToan
 
 SO_KHACH_TOI_DA = 20
 
@@ -269,3 +269,17 @@ def hoan_thanh_don(ma_don, hom_nay=None):
     don.trang_thai = DonDatTour.TrangThai.HOAN_THANH
     don.save(update_fields=["trang_thai"])
     return don
+
+
+# ---------------------------------------------------------------------------
+# Đánh giá tour
+
+
+def danh_gia_don(don, so_sao, noi_dung=None):
+    """Khách đánh giá đơn của mình: chỉ đơn HOAN_THANH, mỗi đơn 1 lần."""
+    if don.trang_thai != DonDatTour.TrangThai.HOAN_THANH:
+        raise ValidationError({"detail": "Chỉ đánh giá được sau khi tour đã hoàn thành."})
+    if DanhGia.objects.filter(don=don).exists():
+        raise ValidationError({"detail": "Đơn này đã được đánh giá."})
+    noi_dung = (noi_dung or "").strip() or None
+    return DanhGia.objects.create(don=don, so_sao=so_sao, noi_dung=noi_dung)
