@@ -27,7 +27,7 @@ from rest_framework.exceptions import ValidationError
 
 from tours.models import LichKhoiHanh
 
-from .models import ChinhSachHuy, DonDatTour, HanhKhach, NhomTuoi, ThamSo
+from .models import ChinhSachHuy, DonDatTour, HanhKhach, NhomTuoi, ThamSo, ThanhToan
 
 SO_KHACH_TOI_DA = 20
 
@@ -225,3 +225,47 @@ def huy_don_qua_han():
         except ValidationError:
             pass  # đơn vừa được thanh toán/huỷ bởi request khác, hoặc tour đã khởi hành
     return dem
+
+
+# ---------------------------------------------------------------------------
+# Quản trị viên xử lý đơn
+
+
+@transaction.atomic
+def xac_nhan_thanh_toan(ma_don, ma_giao_dich=None):
+    """Admin xác nhận ĐÃ THU TIỀN (chuyển khoản / tại văn phòng; VNPay thì hệ thống tự làm).
+    Ghi 1 dòng thanh_toan THANH_CONG và chuyển đơn sang DA_XAC_NHAN."""
+    don = DonDatTour.objects.select_for_update().get(pk=ma_don)
+    if don.trang_thai != DonDatTour.TrangThai.CHO_THANH_TOAN:
+        raise ValidationError({"detail": (
+            f"Đơn đang ở trạng thái '{don.get_trang_thai_display()}', "
+            "không cần xác nhận thanh toán."
+        )})
+    ma_giao_dich = (ma_giao_dich or "").strip() or None
+    if ma_giao_dich and ThanhToan.objects.filter(ma_giao_dich=ma_giao_dich).exists():
+        raise ValidationError(
+            {"ma_giao_dich": "Mã giao dịch này đã được dùng cho lần thanh toán khác."}
+        )
+    ThanhToan.objects.create(
+        don=don, so_tien=don.tong_tien, phuong_thuc=don.phuong_thuc_tt,
+        ma_giao_dich=ma_giao_dich, trang_thai=ThanhToan.TrangThai.THANH_CONG,
+    )
+    don.trang_thai = DonDatTour.TrangThai.DA_XAC_NHAN
+    don.save(update_fields=["trang_thai"])
+    return don
+
+
+@transaction.atomic
+def hoan_thanh_don(ma_don, hom_nay=None):
+    """Admin đánh dấu tour đã đi xong: DA_XAC_NHAN -> HOAN_THANH (khách mới được đánh giá)."""
+    hom_nay = hom_nay or timezone.localdate()
+    don = DonDatTour.objects.select_for_update().select_related("lich_khoi_hanh").get(pk=ma_don)
+    if don.trang_thai != DonDatTour.TrangThai.DA_XAC_NHAN:
+        raise ValidationError(
+            {"detail": "Chỉ đơn 'Đã xác nhận' mới chuyển sang 'Hoàn thành' được."}
+        )
+    if don.lich_khoi_hanh.ngay_khoi_hanh > hom_nay:
+        raise ValidationError({"detail": "Tour chưa khởi hành, chưa thể đánh dấu hoàn thành."})
+    don.trang_thai = DonDatTour.TrangThai.HOAN_THANH
+    don.save(update_fields=["trang_thai"])
+    return don

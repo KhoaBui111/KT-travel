@@ -286,3 +286,63 @@ class VNPayAPITest(DatTourBase):
         r = self.client.post(f"{self.url}{self.don_id}/vnpay/", format="json", **self.auth)
         self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("chưa cấu hình VNPay", r.data["detail"])
+
+
+class AdminDonAPITest(DatTourBase):
+    """Quản trị viên: xem/lọc mọi đơn, xác nhận đã thu tiền, đánh dấu hoàn thành."""
+
+    def setUp(self):
+        super().setUp()
+        _, self.admin = dang_nhap("admin@kt.vn", vai_tro="QUAN_TRI")
+        self.ck = self.client.post(
+            self.url, self.du_lieu(30, phuong_thuc_tt="CHUYEN_KHOAN"), format="json", **self.auth
+        ).data["id"]
+        self.vp = self.client.post(
+            self.url, self.du_lieu(25, ho_ten_lien_he="Trần Thị B", phuong_thuc_tt="VAN_PHONG"),
+            format="json", **self.auth,
+        ).data["id"]
+
+    def test_admin_xem_moi_don_loc_va_tim_kiem(self):
+        _, khac = dang_nhap("khac@kt.vn")
+        self.assertEqual(len(self.client.get(self.url, **khac).data), 0)  # khách khác: 0 đơn
+        self.assertEqual(len(self.client.get(self.url, **self.admin).data), 2)
+        r = self.client.get(self.url, {"q": "trần thị"}, **self.admin)
+        self.assertEqual([d["id"] for d in r.data], [self.vp])
+        r = self.client.get(self.url, {"q": f"#{self.ck}"}, **self.admin)
+        self.assertEqual([d["id"] for d in r.data], [self.ck])
+        r = self.client.get(self.url, {"trang_thai": "DA_XAC_NHAN"}, **self.admin)
+        self.assertEqual(len(r.data), 0)
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+
+    def test_xac_nhan_thanh_toan(self):
+        url = f"{self.url}{self.ck}/confirm-payment/"
+        # khách thường không tự xác nhận được
+        self.assertEqual(self.client.post(url, {}, format="json", **self.auth).status_code, 403)
+        r = self.client.post(url, {"ma_giao_dich": "CK-0001"}, format="json", **self.admin)
+        self.assertEqual(r.status_code, status.HTTP_200_OK, r.data)
+        self.assertEqual(r.data["trang_thai"], "DA_XAC_NHAN")
+        self.assertEqual(r.data["thanh_toan"][0]["trang_thai"], "THANH_CONG")
+        self.assertEqual(r.data["thanh_toan"][0]["so_tien"], 2_000_000)
+        # xác nhận lần 2 -> lỗi; trùng mã giao dịch ở đơn khác -> lỗi
+        self.assertEqual(self.client.post(url, {}, format="json", **self.admin).status_code, 400)
+        r = self.client.post(f"{self.url}{self.vp}/confirm-payment/", {"ma_giao_dich": "CK-0001"},
+                             format="json", **self.admin)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("ma_giao_dich", r.data)
+        # đơn đã thanh toán -> huỷ sẽ tính phí (40 ngày trước khởi hành -> 0%)
+        phi = self.client.get(f"{self.url}{self.ck}/cancel/", **self.admin).data
+        self.assertTrue(phi["da_thanh_toan"])
+
+    def test_hoan_thanh_chi_sau_khi_khoi_hanh(self):
+        self.client.post(f"{self.url}{self.ck}/confirm-payment/", {}, format="json", **self.admin)
+        url = f"{self.url}{self.ck}/complete/"
+        r = self.client.post(url, format="json", **self.admin)
+        self.assertEqual(r.status_code, 400)  # tour còn 40 ngày mới đi
+        self.lkh.ngay_khoi_hanh = date.today() - timedelta(days=3)
+        self.lkh.ngay_ket_thuc = date.today() - timedelta(days=1)
+        self.lkh.save()
+        r = self.client.post(url, format="json", **self.admin)
+        self.assertEqual(r.data["trang_thai"], "HOAN_THANH")
+        # đơn chưa thanh toán thì không hoàn thành được
+        r = self.client.post(f"{self.url}{self.vp}/complete/", format="json", **self.admin)
+        self.assertEqual(r.status_code, 400)

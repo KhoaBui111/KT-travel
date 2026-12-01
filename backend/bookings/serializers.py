@@ -2,7 +2,7 @@ import re
 
 from rest_framework import serializers
 
-from .models import DonDatTour, HanhKhach
+from .models import DonDatTour, HanhKhach, ThanhToan
 
 
 class HanhKhachVaoSerializer(serializers.Serializer):
@@ -62,6 +62,15 @@ class HanhKhachRaSerializer(serializers.ModelSerializer):
         fields = ["ma_hk", "ho_ten", "ngay_sinh", "gioi_tinh", "nhom", "don_gia"]
 
 
+class ThanhToanRaSerializer(serializers.ModelSerializer):
+    so_tien = serializers.IntegerField()
+
+    class Meta:
+        model = ThanhToan
+        fields = ["ma_tt", "so_tien", "phuong_thuc", "ma_giao_dich", "ma_phan_hoi",
+                  "trang_thai", "thoi_gian"]
+
+
 class DonDatTourSerializer(serializers.ModelSerializer):
     id = serializers.IntegerField(source="ma_don")
     ma_tour = serializers.IntegerField(source="lich_khoi_hanh.tour.ma_tour")
@@ -73,6 +82,8 @@ class DonDatTourSerializer(serializers.ModelSerializer):
     phi_huy = serializers.IntegerField(allow_null=True)
     so_tien_hoan = serializers.IntegerField(allow_null=True)
     duration = serializers.SerializerMethodField()
+    email_tai_khoan = serializers.EmailField(source="tai_khoan.email")
+    thanh_toan = ThanhToanRaSerializer(many=True)
 
     def get_duration(self, obj):
         tour = obj.lich_khoi_hanh.tour
@@ -86,9 +97,14 @@ class DonDatTourSerializer(serializers.ModelSerializer):
             "ngay_dat", "han_giu_cho", "ho_ten_lien_he", "sdt_lien_he", "email_lien_he",
             "ghi_chu", "hanh_khach", "duration",
             "ngay_huy", "ly_do_huy", "phi_huy", "so_tien_hoan",
+            "email_tai_khoan", "thanh_toan",
         ]
         read_only_fields = fields
 
 
 class HuyDonSerializer(serializers.Serializer):
     ly_do = serializers.CharField(max_length=500, required=False, allow_blank=True)
+
+
+class XacNhanThanhToanSerializer(serializers.Serializer):
+    ma_giao_dich = serializers.CharField(max_length=100, required=False, allow_blank=True)

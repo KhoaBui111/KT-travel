@@ -48,7 +48,7 @@ const Sidebar = () => {
     },
     { 
       key: 'customer-tours', 
-      label: 'Quản lý Tour khách', 
+      label: 'Quản lý đơn đặt', 
       path: '/admin/customer-tours',
       isActive: currentPath.startsWith('/admin/customer-tours') || currentPath.startsWith('/admin/customer/')
     },

@@ -1,5 +1,6 @@
 from django.conf import settings
-from rest_framework import generics, status
+from django.db.models import Q
+from rest_framework import exceptions, generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -12,6 +13,7 @@ from .serializers import (
     DatTourSerializer,
     DonDatTourSerializer,
     HuyDonSerializer,
+    XacNhanThanhToanSerializer,
 )
 
 
@@ -54,16 +56,34 @@ class DonCuaToiMixin:
 
     def get_queryset(self):
         services.huy_don_qua_han()  # cập nhật trạng thái đơn quá hạn giữ chỗ
-        qs = DonDatTour.objects.select_related("lich_khoi_hanh__tour").prefetch_related(
-            "hanh_khach__nhom"
-        )
+        qs = DonDatTour.objects.select_related(
+            "lich_khoi_hanh__tour", "tai_khoan"
+        ).prefetch_related("hanh_khach__nhom", "thanh_toan")
         if self.request.user.vai_tro == "QUAN_TRI":
             return qs  # quản trị viên xem được mọi đơn
         return qs.filter(tai_khoan=self.request.user)
 
 
 class DonDatTourListCreateView(DonCuaToiMixin, generics.ListAPIView):
-    """GET /api/bookings/ -> đơn của tôi · POST /api/bookings/ -> đặt tour (cần đăng nhập)."""
+    """GET /api/bookings/ -> đơn của tôi (admin: mọi đơn) · POST /api/bookings/ -> đặt tour.
+    Lọc: ?trang_thai=CHO_THANH_TOAN  ·  tìm: ?q=<mã đơn | tên/email/SĐT liên hệ | tên tour>"""
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        trang_thai = self.request.query_params.get("trang_thai")
+        if trang_thai:
+            qs = qs.filter(trang_thai=trang_thai)
+        q = self.request.query_params.get("q", "").strip()
+        if q.startswith("#"):  # "#12" -> chỉ tìm đúng mã đơn 12
+            ma = q[1:].strip()
+            qs = qs.filter(ma_don=int(ma)) if ma.isdigit() else qs.none()
+        elif q:
+            dk = (Q(ho_ten_lien_he__icontains=q) | Q(email_lien_he__icontains=q)
+                  | Q(sdt_lien_he__icontains=q) | Q(lich_khoi_hanh__tour__ten_tour__icontains=q))
+            if q.isdigit():
+                dk |= Q(ma_don=int(q))
+            qs = qs.filter(dk)
+        return qs
 
     def post(self, request):
         s = DatTourDayDuSerializer(data=request.data)
@@ -169,3 +189,35 @@ class VNPayIPNView(APIView):
         except Exception:  # VNPay chỉ cần mã phản hồi, không cần chi tiết lỗi
             rsp, msg = "99", "Unknown error"
         return Response({"RspCode": rsp, "Message": msg})
+
+
+class LaQuanTri(permissions.BasePermission):
+    def has_permission(self, request, view):
+        if getattr(request.user, "vai_tro", None) != "QUAN_TRI":
+            raise exceptions.PermissionDenied("Chỉ quản trị viên được thực hiện thao tác này.")
+        return True
+
+
+class XacNhanThanhToanView(DonCuaToiMixin, APIView):
+    """POST /api/bookings/<id>/confirm-payment/ {"ma_giao_dich": "..."} (admin):
+    đã thu tiền chuyển khoản / tại văn phòng -> đơn DA_XAC_NHAN."""
+
+    permission_classes = [DaDangNhap, LaQuanTri]
+
+    def post(self, request, pk):
+        don = generics.get_object_or_404(self.get_queryset(), pk=pk)
+        s = XacNhanThanhToanSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        services.xac_nhan_thanh_toan(don.pk, s.validated_data.get("ma_giao_dich"))
+        return Response(DonDatTourSerializer(self.get_queryset().get(pk=pk)).data)
+
+
+class HoanThanhDonView(DonCuaToiMixin, APIView):
+    """POST /api/bookings/<id>/complete/ (admin): tour đã đi xong -> HOAN_THANH."""
+
+    permission_classes = [DaDangNhap, LaQuanTri]
+
+    def post(self, request, pk):
+        don = generics.get_object_or_404(self.get_queryset(), pk=pk)
+        services.hoan_thanh_don(don.pk)
+        return Response(DonDatTourSerializer(self.get_queryset().get(pk=pk)).data)

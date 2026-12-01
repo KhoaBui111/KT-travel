@@ -1,39 +1,41 @@
-import React, { useState } from 'react';
-import Sidebar from '../common/Sidebar';
-import { transactions, formatCurrency } from '../../data/mockData';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FiSearch, FiEye, FiTrash2 } from 'react-icons/fi';
+import { FiSearch, FiEye } from 'react-icons/fi';
+import Sidebar from '../common/Sidebar';
+import { formatCurrency } from '../../data/mockData';
+import { getMyBookings, TRANG_THAI_DON, PHUONG_THUC_TT } from '../../services/bookingService';
+import '../public/TransactionDetailPage.css'; // dùng chung class màu trạng thái (status-*)
 import './CustomerTourPage.css';
 
 /**
- * CustomerTourPage - Quản lý tour đã đặt của khách hàng
- * Hiển thị bảng các booking/vé với tìm kiếm, lọc
+ * CustomerTourPage - Admin quản lý đơn đặt tour
+ * GET /api/bookings/?trang_thai=..&q=..  (tài khoản QUAN_TRI thấy MỌI đơn)
+ *   q: "#12" = đúng mã đơn 12 · chữ = tên / email / SĐT liên hệ / tên tour
  */
+const ngay = (iso) => (iso ? new Date(iso).toLocaleDateString('vi-VN') : '—');
+
 const CustomerTourPage = () => {
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterStatus, setFilterStatus] = useState('all');
+  const [filterStatus, setFilterStatus] = useState('');
+  const [bookings, setBookings] = useState(null);
+  const [error, setError] = useState('');
 
-  // Lọc transactions theo tìm kiếm mã vé và trạng thái
-  const filteredTransactions = transactions.filter(t => {
-    const matchSearch = t.ticketCode.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      t.tourName.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchFilter = filterStatus === 'all' || t.status === filterStatus;
-    return matchSearch && matchFilter;
-  });
-
-  // Xử lý xóa booking (giả lập)
-  const handleDelete = (ticketCode) => {
-    if (window.confirm(`Bạn có chắc muốn xóa vé ${ticketCode}?`)) {
-      // TODO: Gọi API xóa
-      alert(`Đã xóa vé ${ticketCode}`);
-    }
-  };
+  // Gõ xong 400ms mới gọi API (không gọi mỗi lần bấm phím)
+  useEffect(() => {
+    const hen = setTimeout(() => {
+      setError('');
+      getMyBookings({ trang_thai: filterStatus, q: searchTerm.trim() })
+        .then(setBookings)
+        .catch((err) => setError(err.message));
+    }, 400);
+    return () => clearTimeout(hen);
+  }, [searchTerm, filterStatus]);
 
   return (
     <div className="admin-layout">
       <Sidebar />
       <main className="admin-main">
-        <h1 className="page-title">Quản lý Tour khách hàng</h1>
+        <h1 className="page-title">Quản lý đơn đặt tour</h1>
 
         {/* Header: Search + Filter */}
         <div className="customer-tour-header">
@@ -41,7 +43,7 @@ const CustomerTourPage = () => {
             <FiSearch className="search-icon" />
             <input
               type="text"
-              placeholder="Tìm kiếm mã vé"
+              placeholder="Tìm #mã đơn, tên, email, SĐT, tên tour"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="search-input"
@@ -52,51 +54,62 @@ const CustomerTourPage = () => {
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
           >
-            <option value="all">Tất cả</option>
-            <option value="completed">Đã hoàn thành</option>
-            <option value="pending">Đang chờ</option>
+            <option value="">Tất cả trạng thái</option>
+            {Object.entries(TRANG_THAI_DON).map(([ma, tt]) => (
+              <option key={ma} value={ma}>{tt.label}</option>
+            ))}
           </select>
         </div>
 
-        {/* Bảng danh sách booking */}
+        {error && <p style={{ color: '#e53935' }}>{error}</p>}
+
+        {/* Bảng danh sách đơn */}
         <div className="customer-tour-table-wrapper">
           <table className="customer-tour-table">
             <thead>
               <tr>
-                <th>Mã vé</th>
+                <th>Mã đơn</th>
+                <th>Khách liên hệ</th>
                 <th>Tên tour</th>
-                <th>Giá</th>
-                <th>Thời lượng</th>
-                <th>Số lượng</th>
+                <th>Khởi hành</th>
+                <th>Số khách</th>
+                <th>Tổng tiền</th>
+                <th>Thanh toán</th>
+                <th>Trạng thái</th>
                 <th>Thao tác</th>
               </tr>
             </thead>
             <tbody>
-              {filteredTransactions.map((t) => (
-                <tr key={t.id}>
-                  <td className="ticket-code">{t.ticketCode}</td>
-                  <td className="tour-name-flag">
-                    <span className="flag">{t.flag}</span>
-                    <span>{t.tourName}</span>
-                  </td>
-                  <td>{formatCurrency(t.price)}</td>
-                  <td>{t.duration}</td>
-                  <td>{t.quantity}</td>
-                  <td className="customer-actions-cell">
-                    <button
-                      className="btn-delete"
-                      onClick={() => handleDelete(t.ticketCode)}
-                    >
-                      <FiTrash2 size={14} />
-                      Xóa
-                    </button>
-                    <Link to={`/admin/customer/${t.ticketCode}`} className="btn-detail-blue">
-                      <FiEye size={14} />
-                      Chi tiết
-                    </Link>
-                  </td>
-                </tr>
-              ))}
+              {bookings === null && !error && (
+                <tr><td colSpan={9} style={{ textAlign: 'center' }}>Đang tải...</td></tr>
+              )}
+              {bookings?.length === 0 && (
+                <tr><td colSpan={9} style={{ textAlign: 'center' }}>Không có đơn nào.</td></tr>
+              )}
+              {bookings?.map((b) => {
+                const tt = TRANG_THAI_DON[b.trang_thai] || {};
+                return (
+                  <tr key={b.id}>
+                    <td className="ticket-code">#{b.id}</td>
+                    <td>
+                      <div>{b.ho_ten_lien_he}</div>
+                      <small style={{ color: '#888' }}>{b.sdt_lien_he}</small>
+                    </td>
+                    <td>{b.ten_tour}</td>
+                    <td>{ngay(b.ngay_khoi_hanh)}</td>
+                    <td>{b.hanh_khach.length}</td>
+                    <td>{formatCurrency(b.tong_tien)}</td>
+                    <td>{PHUONG_THUC_TT[b.phuong_thuc_tt]}</td>
+                    <td><span className={`status-badge ${tt.className}`}>{tt.label}</span></td>
+                    <td className="customer-actions-cell">
+                      <Link to={`/admin/customer/${b.id}`} className="btn-detail-blue">
+                        <FiEye size={14} />
+                        Chi tiết
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

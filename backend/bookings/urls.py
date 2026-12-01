@@ -4,10 +4,12 @@ from .views import (
     BaoGiaView,
     DonDatTourDetailView,
     DonDatTourListCreateView,
+    HoanThanhDonView,
     HuyDonView,
     ThanhToanVNPayView,
     VNPayIPNView,
     VNPayReturnView,
+    XacNhanThanhToanView,
 )
 
 urlpatterns = [
@@ -16,6 +18,8 @@ urlpatterns = [
     path("<int:pk>/", DonDatTourDetailView.as_view(), name="chi-tiet-don"),
     path("<int:pk>/cancel/", HuyDonView.as_view(), name="huy-don"),
     path("<int:pk>/vnpay/", ThanhToanVNPayView.as_view(), name="thanh-toan-vnpay"),
+    path("<int:pk>/confirm-payment/", XacNhanThanhToanView.as_view(), name="xac-nhan-tt"),
+    path("<int:pk>/complete/", HoanThanhDonView.as_view(), name="hoan-thanh"),
     path("vnpay/return/", VNPayReturnView.as_view(), name="vnpay-return"),
     path("vnpay/ipn/", VNPayIPNView.as_view(), name="vnpay-ipn"),
 ]

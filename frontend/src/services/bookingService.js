@@ -56,7 +56,13 @@ export const quoteBooking = (payload) =>
 export const createBooking = (payload) =>
   request('/bookings/', { method: 'POST', body: payload });
 
-export const getMyBookings = () => request('/bookings/');
+// Đơn của tôi (admin: mọi đơn). Lọc: { trang_thai, q } -> /bookings/?trang_thai=..&q=..
+export const getMyBookings = (loc = {}) => {
+  const qs = new URLSearchParams(
+    Object.entries(loc).filter(([, v]) => v !== undefined && v !== null && v !== '')
+  ).toString();
+  return request(`/bookings/${qs ? `?${qs}` : ''}`);
+};
 
 export const getBooking = (id) => request(`/bookings/${id}/`);
 
@@ -89,3 +95,15 @@ export const startVnpayPayment = async (id) => {
 // VNPay trả khách về /payment/vnpay-return?vnp_... -> gửi nguyên tham số cho backend kiểm tra chữ ký
 export const verifyVnpayReturn = (search) =>
   request(`/bookings/vnpay/return/${search}`, { auth: false });
+
+// ----- Quản trị viên -----
+// Đã thu tiền (chuyển khoản / tại văn phòng) -> đơn "Đã xác nhận"
+export const confirmPayment = (id, maGiaoDich) =>
+  request(`/bookings/${id}/confirm-payment/`, {
+    method: 'POST',
+    body: { ma_giao_dich: maGiaoDich || '' },
+  });
+
+// Tour đã đi xong -> đơn "Hoàn thành"
+export const completeBooking = (id) =>
+  request(`/bookings/${id}/complete/`, { method: 'POST' });
