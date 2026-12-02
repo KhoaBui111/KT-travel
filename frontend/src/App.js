@@ -32,6 +32,7 @@ import CustomerDetailPage from './components/admin/CustomerDetailPage';
 import AdminProtectedRoute from './components/common/AdminProtectedRoute';
 import MessengerChat from './components/common/MessengerChat';
 import Footer from './components/common/Footer';
+import InfoPage from './components/public/InfoPage';
 
 function App() {
   const location = useLocation();
@@ -47,6 +48,7 @@ function App() {
         {/* ======= Public Routes ======= */}
         <Route path="/" element={<HomePage />} />
         <Route path="/search" element={<SearchPage />} />
+        <Route path="/thong-tin/:slug" element={<InfoPage />} />
         <Route path="/tour/:id" element={<TourDetailPage />} />
         <Route path="/history" element={<TransactionHistoryPage />} />
         <Route path="/transaction/:id" element={<TransactionDetailPage />} />
