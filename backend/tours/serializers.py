@@ -11,7 +11,7 @@ from datetime import date, timedelta
 from django.db import IntegrityError, transaction
 from rest_framework import serializers
 
-from .models import LichKhoiHanh, Tour
+from .models import LichKhoiHanh, Tour, loai_ngay_cua
 
 MAX_IMAGES = 10
 MAX_IMAGE_LENGTH = 3_000_000  # ~2 MB ảnh sau khi mã hoá base64
@@ -39,13 +39,18 @@ class LichKhoiHanhSerializer(serializers.ModelSerializer):
     seats_booked = serializers.IntegerField(source="so_cho_da_dat", read_only=True)
     seats_left = serializers.IntegerField(source="con_cho", read_only=True)
     status = serializers.CharField(source="trang_thai", read_only=True)
+    # Đợt rơi vào dịp lễ, Tết -> phí huỷ theo chính sách LE_TET
+    holiday = serializers.SerializerMethodField()
 
     class Meta:
         model = LichKhoiHanh
         fields = [
             "id", "date", "end_date", "price",
-            "seats_total", "seats_booked", "seats_left", "status",
+            "seats_total", "seats_booked", "seats_left", "status", "holiday",
         ]
+
+    def get_holiday(self, obj):
+        return obj.loai_ngay == LichKhoiHanh.LoaiNgay.LE_TET
 
 
 class TourSerializer(serializers.ModelSerializer):
@@ -182,19 +187,27 @@ class TourSerializer(serializers.ModelSerializer):
                     LichKhoiHanh.objects.filter(pk=lkh.pk).update(trang_thai="DA_HUY")
             for ngay in ngay_moi:
                 if ngay not in hien_co:
+                    ket_thuc = ngay + timedelta(days=tour.so_ngay - 1)
                     LichKhoiHanh.objects.create(
                         tour=tour,
                         ngay_khoi_hanh=ngay,
-                        ngay_ket_thuc=ngay + timedelta(days=tour.so_ngay - 1),
+                        ngay_ket_thuc=ket_thuc,
                         gia_nguoi_lon=tour.gia_co_ban,
                         tong_so_cho=so_cho or SO_CHO_MAC_DINH,
+                        loai_ngay=loai_ngay_cua(ngay, ket_thuc),  # chạm ngày lễ -> LE_TET
                     )
-        # số ngày thay đổi -> tính lại ngày kết thúc cho các đợt còn mở
+        # số ngày thay đổi -> tính lại ngày kết thúc (và loại ngày) cho các đợt còn mở.
+        # Đợt đã có khách đặt thì giữ loại ngày cũ: không đổi chính sách huỷ khách đã nhận.
         for lkh in tour.lich_khoi_hanh.filter(trang_thai="MO_BAN"):
             ket_thuc = lkh.ngay_khoi_hanh + timedelta(days=tour.so_ngay - 1)
-            if lkh.ngay_ket_thuc != ket_thuc:
+            loai = (
+                lkh.loai_ngay if lkh.so_cho_da_dat
+                else loai_ngay_cua(lkh.ngay_khoi_hanh, ket_thuc)
+            )
+            if lkh.ngay_ket_thuc != ket_thuc or lkh.loai_ngay != loai:
                 lkh.ngay_ket_thuc = ket_thuc
-                lkh.save(update_fields=["ngay_ket_thuc"])
+                lkh.loai_ngay = loai
+                lkh.save(update_fields=["ngay_ket_thuc", "loai_ngay"])
 
     @transaction.atomic
     def create(self, validated_data):

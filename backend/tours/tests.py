@@ -6,7 +6,7 @@ from rest_framework.test import APITestCase
 from accounts.models import TaiKhoan
 from accounts.token import tao_token
 
-from .models import LichKhoiHanh, Tour
+from .models import LichKhoiHanh, NgayLe, Tour, loai_ngay_cua
 
 
 def tao_tai_khoan(email, vai_tro):
@@ -225,3 +225,55 @@ class QuocGiaTest(APITestCase):
     def test_country_trong_thanh_viet_nam(self):
         res = self.tao(destination="Đà Nẵng", country="  ")
         self.assertEqual(res.data["country"], "Việt Nam")
+
+
+class NgayLeTest(APITestCase):
+    """Lịch khởi hành chạm ngày lễ -> loai_ngay = LE_TET (phí huỷ theo chính sách Lễ, Tết)."""
+
+    url = "/api/tours/"
+
+    def setUp(self):
+        self.admin = tao_tai_khoan("admin@kt.vn", "QUAN_TRI")
+        NgayLe.objects.all().delete()  # migration có thêm sẵn ngày lễ 2027 -> tự đặt cho test
+        NgayLe.objects.create(ngay=date(2030, 1, 1), ten_ngay_le="Tết Dương lịch")
+
+    def tao(self, dates, duration="3 ngày 2 đêm"):
+        res = self.client.post(self.url, {
+            "name": "Tour", "price": 1_000_000, "duration": duration, "departure": "Hà Nội",
+            "dates": dates,
+        }, format="json", **self.admin)
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+        return res.data
+
+    def loai(self, tour_id):
+        return {
+            str(lkh.ngay_khoi_hanh): lkh.loai_ngay
+            for lkh in LichKhoiHanh.objects.filter(tour_id=tour_id)
+        }
+
+    def test_cham_ngay_le_la_le_tet(self):
+        # 31/12 -> 02/01 chạm 01/01 (giữa chuyến); 30/12 -> 01/01 chạm đúng ngày về; 02/01 thì không
+        t = self.tao(["2029-12-31", "2029-12-30", "2030-01-02"])
+        self.assertEqual(self.loai(t["id"]), {
+            "2029-12-31": "LE_TET", "2029-12-30": "LE_TET", "2030-01-02": "THUONG",
+        })
+        holiday = {d["date"]: d["holiday"] for d in t["departures"]}
+        self.assertEqual(holiday, {"2029-12-30": True, "2029-12-31": True, "2030-01-02": False})
+
+    def test_doi_so_ngay_tinh_lai_loai_ngay(self):
+        t = self.tao(["2029-12-28"], duration="2 ngày 1 đêm")  # 28 -> 29/12: ngày thường
+        self.assertEqual(self.loai(t["id"])["2029-12-28"], "THUONG")
+        self.client.patch(f"{self.url}{t['id']}/", {"duration": "5 ngày 4 đêm"},
+                          format="json", **self.admin)  # 28/12 -> 01/01: chạm lễ
+        self.assertEqual(self.loai(t["id"])["2029-12-28"], "LE_TET")
+
+    def test_dot_da_co_khach_giu_loai_ngay_cu(self):
+        t = self.tao(["2029-12-28"], duration="2 ngày 1 đêm")
+        LichKhoiHanh.objects.filter(tour_id=t["id"]).update(so_cho_da_dat=2)
+        self.client.patch(f"{self.url}{t['id']}/", {"duration": "5 ngày 4 đêm"},
+                          format="json", **self.admin)
+        self.assertEqual(self.loai(t["id"])["2029-12-28"], "THUONG")
+
+    def test_loai_ngay_cua(self):
+        self.assertEqual(loai_ngay_cua(date(2030, 1, 1), date(2030, 1, 1)), "LE_TET")
+        self.assertEqual(loai_ngay_cua(date(2030, 1, 2), date(2030, 1, 5)), "THUONG")

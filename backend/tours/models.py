@@ -107,3 +107,26 @@ class LichKhoiHanh(models.Model):
 
     def __str__(self):
         return f"{self.tour} - {self.ngay_khoi_hanh}"
+
+
+class NgayLe(models.Model):
+    """Ngày lễ, Tết (bảng `ngay_le`). Lịch khởi hành chạm ngày lễ -> loai_ngay = LE_TET
+    -> phí huỷ tính theo dòng LE_TET của bảng chinh_sach_huy."""
+
+    ma_ngay_le = models.AutoField(primary_key=True)
+    ngay = models.DateField(unique=True)
+    ten_ngay_le = models.CharField(max_length=100)
+
+    class Meta:
+        db_table = "ngay_le"
+        ordering = ["ngay"]
+
+    def __str__(self):
+        return f"{self.ngay} - {self.ten_ngay_le}"
+
+
+def loai_ngay_cua(ngay_di, ngay_ve):
+    """Chuyến đi (từ ngày đi tới ngày về) có chạm ngày lễ nào không -> LE_TET / THUONG."""
+    co_le = NgayLe.objects.filter(ngay__gte=ngay_di, ngay__lte=ngay_ve).exists()
+    return LichKhoiHanh.LoaiNgay.LE_TET if co_le else LichKhoiHanh.LoaiNgay.THUONG
+
