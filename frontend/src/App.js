@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Routes, Route, useLocation } from 'react-router-dom';
 import './App.css';
 
@@ -33,13 +33,22 @@ import AdminProtectedRoute from './components/common/AdminProtectedRoute';
 import MessengerChat from './components/common/MessengerChat';
 import Footer from './components/common/Footer';
 import InfoPage from './components/public/InfoPage';
+import FeedbackHost from './components/common/FeedbackHost';
+import { getMe } from './services/authService';
 
 function App() {
   const location = useLocation();
   const hideFooter = location.pathname.startsWith('/admin') || location.pathname === '/login' || location.pathname === '/register';
 
+  // Mở web khi đang đăng nhập -> hỏi lại máy chủ 1 lần. Token hết hạn hoặc tài khoản đã bị
+  // khoá thì API trả 401 -> session.js tự đăng xuất và đưa về trang Đăng nhập kèm lý do.
+  useEffect(() => {
+    if (localStorage.getItem('isLoggedIn') === 'true') getMe().catch(() => {});
+  }, []);
+
   return (
     <div className="App">
+      <FeedbackHost />
       <Routes>
         {/* ======= Auth Routes ======= */}
         <Route path="/login" element={<LoginPage />} />

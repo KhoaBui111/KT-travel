@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { FiMapPin } from 'react-icons/fi';
 import { MdFlight } from 'react-icons/md';
 import { formatCurrency } from '../../data/mockData';
+import StarRating from './StarRating';
 import './TourCard.css';
 
 /**
@@ -22,6 +23,8 @@ const TourCard = ({ tour }) => {
     departure,
     airline = 'Đang cập nhật',
     country = 'Việt Nam',
+    rating,
+    review_count = 0,
   } = tour;
   const image = tour.image || DEFAULT_IMAGE;
   return (
@@ -43,6 +46,15 @@ const TourCard = ({ tour }) => {
 
         {/* Tên tour */}
         <h3 className="tour-card-title">{name}</h3>
+
+        {/* Đánh giá */}
+        {review_count > 0 && (
+          <div className="tour-card-rating">
+            <StarRating value={rating || 0} size={14} />
+            <span className="tour-card-rating-score">{Number(rating || 0).toFixed(1)}</span>
+            <span className="tour-card-rating-count">({review_count} đánh giá)</span>
+          </div>
+        )}
 
         {/* Thông tin khởi hành */}
         <div className="tour-card-info">

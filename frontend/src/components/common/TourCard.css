@@ -82,6 +82,26 @@
   overflow: hidden;
 }
 
+/* Rating */
+.tour-card-rating {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  margin-top: -4px;
+  margin-bottom: 10px;
+}
+
+.tour-card-rating-score {
+  font-weight: 700;
+  color: #333;
+}
+
+.tour-card-rating-count {
+  color: #888;
+  font-size: 12px;
+}
+
 /* Info items */
 .tour-card-info {
   display: flex;

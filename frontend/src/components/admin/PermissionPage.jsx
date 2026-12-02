@@ -3,6 +3,7 @@ import { FaCrown, FaUser, FaLock } from 'react-icons/fa';
 import { FiSearch } from 'react-icons/fi';
 import Sidebar from '../common/Sidebar';
 import { listUsers, updateUser, resetUserPassword, deleteUser } from '../../services/authService';
+import { notify, confirmDialog, promptDialog } from '../common/feedback';
 import './PermissionPage.css';
 
 /**
@@ -31,14 +32,14 @@ const PermissionPage = () => {
   const doiLoc = (truong) => (e) => setLoc((l) => ({ ...l, [truong]: e.target.value }));
 
   // Đổi vai trò / trạng thái rồi thay dòng đó bằng dữ liệu backend trả về
-  const capNhat = async (tk, thayDoi, cauHoi) => {
-    if (!window.confirm(cauHoi)) return;
+  const capNhat = async (tk, thayDoi, hopThoai) => {
+    if (!(await confirmDialog(hopThoai))) return;
     setDangXuLy(tk.ma_tk);
     try {
       const moi = await updateUser(tk.ma_tk, thayDoi);
       setDs((cu) => cu.map((x) => (x.ma_tk === moi.ma_tk ? moi : x)));
     } catch (err) {
-      alert(err.message); // vd: "Không thể tự đổi vai trò hoặc khoá chính mình."
+      notify.error(err.message); // vd: "Không thể tự đổi vai trò hoặc khoá chính mình."
     } finally {
       setDangXuLy(null);
     }
@@ -49,7 +50,11 @@ const PermissionPage = () => {
     capNhat(
       tk,
       { vai_tro: lenAdmin ? 'QUAN_TRI' : 'KHACH_HANG' },
-      `${lenAdmin ? 'Nâng' : 'Hạ'} quyền ${tk.email} thành ${lenAdmin ? 'Quản trị viên' : 'Khách hàng'}?`
+      {
+        title: lenAdmin ? 'Nâng quyền?' : 'Hạ quyền?',
+        message: `${lenAdmin ? 'Nâng' : 'Hạ'} quyền ${tk.email} thành ${lenAdmin ? 'Quản trị viên' : 'Khách hàng'}?`,
+        confirmText: lenAdmin ? 'Nâng quyền' : 'Hạ quyền',
+      }
     );
   };
 
@@ -58,24 +63,35 @@ const PermissionPage = () => {
     capNhat(
       tk,
       { trang_thai: khoa ? 'BI_KHOA' : 'HOAT_DONG' },
-      khoa
-        ? `Khoá ${tk.email}? Người này sẽ bị đăng xuất và không đăng nhập được nữa.`
-        : `Mở khoá ${tk.email}?`
+      {
+        title: khoa ? 'Khoá tài khoản?' : 'Mở khoá tài khoản?',
+        message: khoa
+          ? `Khoá ${tk.email}? Người này sẽ bị đăng xuất và không đăng nhập được nữa.`
+          : `Mở khoá ${tk.email}?`,
+        confirmText: khoa ? 'Khoá' : 'Mở khoá',
+        danger: khoa,
+      }
     );
   };
 
   const handleReset = async (tk) => {
-    if (!window.confirm(`Cấp mật khẩu tạm mới cho ${tk.email}? Mật khẩu cũ sẽ không dùng được nữa.`)) return;
+    const ok = await confirmDialog({
+      title: 'Cấp mật khẩu tạm?',
+      message: `Cấp mật khẩu tạm mới cho ${tk.email}? Mật khẩu cũ sẽ không dùng được nữa.`,
+      confirmText: 'Cấp mật khẩu',
+    });
+    if (!ok) return;
     setDangXuLy(tk.ma_tk);
     try {
       const { mat_khau_tam: mk } = await resetUserPassword(tk.ma_tk);
       // Chỉ hiện 1 lần, không lưu ở đâu cả. Admin báo riêng cho khách rồi khách tự đổi mật khẩu.
-      window.prompt(
-        `Mật khẩu tạm của ${tk.email} (chỉ hiện 1 lần, hãy sao chép và báo riêng cho khách):`,
-        mk
-      );
+      await promptDialog({
+        title: `Mật khẩu tạm của ${tk.email}`,
+        message: 'Chỉ hiện 1 lần, hãy sao chép và báo riêng cho khách:',
+        defaultValue: mk,
+      });
     } catch (err) {
-      alert(err.message);
+      notify.error(err.message);
     } finally {
       setDangXuLy(null);
     }
@@ -83,18 +99,21 @@ const PermissionPage = () => {
 
   // Xoá vĩnh viễn: phải gõ lại email (tránh bấm nhầm). Khách đã có đơn -> backend từ chối, gợi ý Khoá
   const handleDelete = async (tk) => {
-    const xacNhan = window.prompt(
-      `XOÁ VĨNH VIỄN tài khoản ${tk.email}?\nThao tác này KHÔNG THỂ hoàn tác.\n\n` +
-        'Gõ lại đúng email của tài khoản để xác nhận:'
-    );
+    const xacNhan = await promptDialog({
+      title: `XOÁ VĨNH VIỄN tài khoản ${tk.email}?`,
+      message: 'Thao tác này KHÔNG THỂ hoàn tác.\n\nGõ lại đúng email của tài khoản để xác nhận:',
+      placeholder: tk.email,
+      confirmText: 'Xoá vĩnh viễn',
+      danger: true,
+    });
     if (xacNhan === null) return; // bấm Huỷ
     setDangXuLy(tk.ma_tk);
     try {
       const { detail } = await deleteUser(tk.ma_tk, xacNhan);
       setDs((cu) => cu.filter((x) => x.ma_tk !== tk.ma_tk));
-      alert(detail);
+      notify.success(detail);
     } catch (err) {
-      alert(err.message); // vd: "Tài khoản có 2 đơn đặt tour nên không thể xoá vĩnh viễn..."
+      notify.error(err.message); // vd: "Tài khoản có 2 đơn đặt tour nên không thể xoá vĩnh viễn..."
     } finally {
       setDangXuLy(null);
     }

@@ -219,3 +219,24 @@
     font-size: 24px;
   }
 }
+
+/* Thông báo ngay trên form: lỗi đăng nhập / lý do bị đăng xuất */
+.login-alert {
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.login-alert-error {
+  background: #fdecec;
+  border: 1px solid #f5c2c2;
+  color: #b42318;
+}
+
+.login-alert-warning {
+  background: #fff4e5;
+  border: 1px solid #fcd9a8;
+  color: #8a4b00;
+}

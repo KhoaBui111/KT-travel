@@ -4,6 +4,8 @@
    mật khẩu được băm ở backend, frontend KHÔNG lưu mật khẩu.
    ============================================ */
 
+import { xuLyLoiXacThuc } from './session';
+
 const API_URL =
   process.env.REACT_APP_API_URL || 'https://kt-travel.onrender.com/api';
 
@@ -21,15 +23,37 @@ async function request(path, body, token) {
     throw new Error('Không kết nối được máy chủ. Kiểm tra backend đã chạy chưa.');
   }
   const data = await res.json().catch(() => ({}));
+  xuLyLoiXacThuc(res.status, data, Boolean(token)); // token hết hạn / bị khoá
   if (!res.ok) throw new Error(gopLoi(data));
   return data;
 }
 
-// Gộp lỗi DRF { email: ['...'], non_field_errors: ['...'] } thành 1 chuỗi để hiển thị
+// Tên hiển thị của các trường backend trả lỗi -> "Họ tên: Trường này không được bỏ trống."
+const TEN_TRUONG = {
+  email: 'Email',
+  mat_khau: 'Mật khẩu',
+  mat_khau_cu: 'Mật khẩu hiện tại',
+  mat_khau_moi: 'Mật khẩu mới',
+  ho_ten: 'Họ tên',
+  so_dien_thoai: 'Số điện thoại',
+  ngay_sinh: 'Ngày sinh',
+  dia_chi: 'Địa chỉ',
+};
+
+// Gộp lỗi DRF { email: ['...'], non_field_errors: ['...'] } thành 1 chuỗi để hiển thị.
+// Lỗi gắn với 1 trường thì ghi kèm tên trường để người dùng biết sửa ô nào.
 export function gopLoi(data) {
   if (!data || typeof data !== 'object') return 'Có lỗi xảy ra, vui lòng thử lại.';
   if (data.detail) return data.detail;
-  const dong = Object.values(data).flat().filter((x) => typeof x === 'string');
+  const dong = Object.entries(data).flatMap(([truong, loi]) =>
+    [loi].flat()
+      .filter((x) => typeof x === 'string')
+      .map((x) => {
+        const ten = TEN_TRUONG[truong];
+        // "Email đã được sử dụng." đã có tên trường rồi -> không ghi lặp "Email: Email..."
+        return ten && !x.toLowerCase().startsWith(ten.toLowerCase()) ? `${ten}: ${x}` : x;
+      })
+  );
   return dong.length ? dong.join('\n') : 'Có lỗi xảy ra, vui lòng thử lại.';
 }
 
@@ -96,6 +120,7 @@ async function adminRequest(path, { method = 'GET', body } = {}) {
     throw new Error('Không kết nối được máy chủ. Vui lòng thử lại.');
   }
   const data = await res.json().catch(() => ({}));
+  xuLyLoiXacThuc(res.status, data, Boolean(token)); // token hết hạn / bị khoá
   if (!res.ok) throw new Error(gopLoi(data));
   return data;
 }

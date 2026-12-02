@@ -3,6 +3,7 @@ import Sidebar from '../common/Sidebar';
 import { useNavigate, useParams } from 'react-router-dom';
 import { FiUpload, FiX, FiPlus } from 'react-icons/fi';
 import { getTour, createTour, updateTour, errorMessages, formatDate } from '../../services/tourService';
+import { notify } from '../common/feedback';
 import './AddTourPage.css';
 
 const AIRLINE_OPTIONS = [
@@ -120,16 +121,16 @@ const AddTourPage = ({ isEdit = false }) => {
     if (files.length === 0) return;
     const room = MAX_IMAGES - formData.gallery.length;
     if (room <= 0) {
-      alert(`Tối đa ${MAX_IMAGES} ảnh.`);
+      notify.info(`Tối đa ${MAX_IMAGES} ảnh.`);
       return;
     }
     setProcessingImages(true);
     try {
       const images = await Promise.all(files.slice(0, room).map(f => compressImage(f)));
       setFormData(prev => ({ ...prev, gallery: [...prev.gallery, ...images].slice(0, MAX_IMAGES) }));
-      if (files.length > room) alert(`Chỉ thêm được ${room} ảnh (tối đa ${MAX_IMAGES} ảnh).`);
+      if (files.length > room) notify.info(`Chỉ thêm được ${room} ảnh (tối đa ${MAX_IMAGES} ảnh).`);
     } catch {
-      alert('Không đọc được file ảnh.');
+      notify.error('Không đọc được file ảnh.');
     } finally {
       setProcessingImages(false);
     }
@@ -153,11 +154,11 @@ const AddTourPage = ({ isEdit = false }) => {
     const url = imageUrl.trim();
     if (!url) return;
     if (!/^https?:\/\//i.test(url)) {
-      alert('Link ảnh phải bắt đầu bằng http:// hoặc https://');
+      notify.error('Link ảnh phải bắt đầu bằng http:// hoặc https://');
       return;
     }
     if (formData.gallery.length >= MAX_IMAGES) {
-      alert(`Tối đa ${MAX_IMAGES} ảnh.`);
+      notify.info(`Tối đa ${MAX_IMAGES} ảnh.`);
       return;
     }
     setFormData(prev => ({ ...prev, gallery: [...prev.gallery, url] }));
@@ -206,12 +207,12 @@ const AddTourPage = ({ isEdit = false }) => {
       } else {
         await createTour(payload);
       }
-      alert(isEditMode ? 'Cập nhật tour thành công!' : 'Thêm tour thành công!');
+      notify.success(isEditMode ? 'Cập nhật tour thành công!' : 'Thêm tour thành công!');
       navigate('/admin/tours');
     } catch (err) {
       const msgs = errorMessages(err); // ví dụ: price: Giá tour tối thiểu là 100.000 Đ.
       setErrors(msgs);
-      alert('Lưu tour không thành công:\n' + msgs.join('\n')); // để không bị "bấm mà không thấy gì"
+      notify.error('Lưu tour không thành công:\n' + msgs.join('\n')); // để không bị "bấm mà không thấy gì"
     } finally {
       setSaving(false);
     }

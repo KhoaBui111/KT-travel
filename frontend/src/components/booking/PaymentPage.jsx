@@ -8,6 +8,7 @@ import {
   createBooking,
   startVnpayPayment
 } from '../../services/bookingService';
+import { notify } from '../common/feedback';
 import './PaymentPage.css';
 
 /**
@@ -82,12 +83,12 @@ const PaymentPage = () => {
           return;
         } catch (err) {
           // Đơn ĐÃ được giữ chỗ, chỉ là chưa mở được VNPay -> báo và cho thanh toán lại sau
-          alert(`${err.message}\nĐơn #${booking.id} vẫn được giữ chỗ, bạn có thể thanh toán lại trong Lịch sử đặt tour.`);
+          notify.info(`${err.message}\nĐơn #${booking.id} vẫn được giữ chỗ, bạn có thể thanh toán lại trong Lịch sử đặt tour.`);
         }
       }
       navigate('/booking/complete', { state: { booking }, replace: true });
     } catch (err) {
-      alert(err.message); // vd: "Chỉ còn 1 chỗ, không đủ cho 2 khách." (người khác vừa đặt trước)
+      notify.error(err.message); // vd: "Chỉ còn 1 chỗ, không đủ cho 2 khách." (người khác vừa đặt trước)
     } finally {
       setLoading(false);
     }

@@ -13,6 +13,7 @@ import {
   PHUONG_THUC_TT
 } from '../../services/bookingService';
 import StarRating from '../common/StarRating';
+import { notify, confirmDialog, promptDialog } from '../common/feedback';
 import './TransactionDetailPage.css';
 
 /**
@@ -53,12 +54,23 @@ const TransactionDetailPage = () => {
           `Phí huỷ ${phi.ty_le_phi}%: ${formatCurrency(phi.phi_huy)}\n` +
           `Số tiền được hoàn: ${formatCurrency(phi.so_tien_hoan)}`
         : 'Đơn chưa thanh toán nên được huỷ MIỄN PHÍ.';
-      if (!window.confirm(`${thongBao}\n\nBạn chắc chắn muốn huỷ đơn #${booking.id}?`)) return;
-      const lyDo = window.prompt('Lý do huỷ (không bắt buộc):', '') ?? '';
+      const ok = await confirmDialog({
+        title: `Bạn chắc chắn muốn huỷ đơn #${booking.id}?`,
+        message: thongBao,
+        confirmText: 'Huỷ đơn',
+        danger: true,
+      });
+      if (!ok) return;
+      const lyDo =
+        (await promptDialog({
+          title: 'Lý do huỷ (không bắt buộc)',
+          placeholder: 'Nhập lý do huỷ',
+          defaultValue: '',
+        })) ?? '';
       setBooking(await cancelBooking(booking.id, lyDo));
-      alert('Đã huỷ đơn. Chỗ đã được trả lại cho tour.');
+      notify.success('Đã huỷ đơn. Chỗ đã được trả lại cho tour.');
     } catch (err) {
-      alert(err.message); // vd: "Tour đã khởi hành, không thể huỷ đơn."
+      notify.error(err.message); // vd: "Tour đã khởi hành, không thể huỷ đơn."
     } finally {
       setCancelling(false);
     }
@@ -69,7 +81,7 @@ const TransactionDetailPage = () => {
     try {
       await startVnpayPayment(booking.id); // chuyển sang trang VNPay
     } catch (err) {
-      alert(err.message);
+      notify.error(err.message);
       setCancelling(false);
     }
   };
@@ -77,14 +89,17 @@ const TransactionDetailPage = () => {
   // Đánh giá: chỉ đơn HOÀN THÀNH, mỗi đơn 1 lần (backend kiểm tra lại)
   const handleReview = async (e) => {
     e.preventDefault();
-    if (!soSao) return alert('Vui lòng chọn số sao.');
+    if (!soSao) {
+      notify.info('Vui lòng chọn số sao.');
+      return;
+    }
     setCancelling(true);
     try {
       const danhGia = await reviewBooking(booking.id, soSao, noiDung);
       setBooking({ ...booking, danh_gia: danhGia });
-      alert('Cảm ơn bạn đã đánh giá!');
+      notify.success('Cảm ơn bạn đã đánh giá!');
     } catch (err) {
-      alert(err.message);
+      notify.error(err.message);
     } finally {
       setCancelling(false);
     }

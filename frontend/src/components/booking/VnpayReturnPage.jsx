@@ -4,6 +4,7 @@ import { FiCheckCircle, FiXCircle } from 'react-icons/fi';
 import Header from '../common/Header';
 import { formatCurrency } from '../../data/mockData';
 import { verifyVnpayReturn, startVnpayPayment } from '../../services/bookingService';
+import { notify } from '../common/feedback';
 import './CompletionPage.css';
 
 /**
@@ -60,7 +61,7 @@ const VnpayReturnPage = () => {
           {ketQua?.hop_le && !thanhCong && ketQua.trang_thai_don === 'CHO_THANH_TOAN' && (
             <button
               className="btn-go-home"
-              onClick={() => startVnpayPayment(ketQua.ma_don).catch((err) => alert(err.message))}
+              onClick={() => startVnpayPayment(ketQua.ma_don).catch((err) => notify.error(err.message))}
             >
               Thanh toán lại
             </button>

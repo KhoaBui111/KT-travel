@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { FiEye, FiEyeOff } from 'react-icons/fi';
 import GoogleLoginButton from './GoogleLoginButton';
 import { login } from '../../services/authService';
+import { layLyDoDangXuat } from '../../services/session';
+import { notify } from '../common/feedback';
 import './LoginPage.css';
 
 /**
@@ -16,17 +18,21 @@ const LoginPage = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  // Lý do bị đăng xuất tự động (token hết hạn / tài khoản bị khoá) -> hiện trên trang
+  const [lyDoDangXuat] = useState(layLyDoDangXuat);
+  const [loi, setLoi] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     // Backend kiểm tra email + mật khẩu (đã băm) trong bảng tai_khoan, trả token
     setLoading(true);
+    setLoi('');
     try {
       const user = await login(email.trim(), password);
-      alert('Đăng nhập thành công!');
+      notify.success(`Xin chào ${user.ho_ten || ''}! Đăng nhập thành công.`);
       navigate(user.role === 'admin' ? '/admin/dashboard' : '/');
     } catch (err) {
-      alert(err.message); // vd: "Email hoặc mật khẩu không đúng."
+      setLoi(err.message); // vd: "Email hoặc mật khẩu không đúng." -> hiện ngay trên form
     } finally {
       setLoading(false);
     }
@@ -40,6 +46,17 @@ const LoginPage = () => {
         <p className="login-subtitle">
           Sử dụng email và mật khẩu đã đăng ký để tiếp tục
         </p>
+
+        {lyDoDangXuat && (
+          <div className="login-alert login-alert-warning" role="alert">
+            {lyDoDangXuat}
+          </div>
+        )}
+        {loi && (
+          <div className="login-alert login-alert-error" role="alert">
+            {loi}
+          </div>
+        )}
 
         {/* Form */}
         <form className="login-form" onSubmit={handleSubmit}>
