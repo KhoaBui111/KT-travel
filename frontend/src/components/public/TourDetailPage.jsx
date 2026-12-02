@@ -210,14 +210,16 @@ const TourDetailPage = () => {
                   // Số chỗ còn lại của ngày này (từ bảng lich_khoi_hanh)
                   const conCho = tour.departures[index]?.seats_left;
                   const hetCho = conCho === 0;
+                  const leTet = tour.departures[index]?.holiday; // chạm ngày lễ (bảng ngay_le)
                   return (
                     <button
                       key={index}
                       className={`date-btn ${index === selectedDate ? 'active' : ''}`}
                       onClick={() => setSelectedDate(index)}
                       disabled={hetCho}
-                      title={hetCho ? 'Đã hết chỗ' : undefined}
+                      title={hetCho ? 'Đã hết chỗ' : leTet ? 'Đợt khởi hành dịp Lễ, Tết' : undefined}
                     >
+                      {leTet && <span className="date-holiday-tag">Lễ Tết</span>}
                       {date}
                       {conCho !== undefined && (
                         <small style={{ display: 'block', fontSize: '0.75em', opacity: 0.8 }}>
@@ -228,6 +230,13 @@ const TourDetailPage = () => {
                   );
                 })}
               </div>
+              {departure?.holiday && (
+                <p className="holiday-note">
+                  🎉 Đợt này rơi vào dịp Lễ, Tết: phí huỷ theo chính sách Lễ, Tết
+                  (20% nếu báo trước từ 30 ngày, cao nhất 100%).{' '}
+                  <Link to="/thong-tin/dieu-khoan-su-dung">Xem điều khoản</Link>
+                </p>
+              )}
             </div>
 
             {/* Chọn số người */}
