@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { FiSearch, FiBell, FiChevronDown, FiShoppingCart, FiKey, FiLogOut, FiShield, FiUserX } from 'react-icons/fi';
 import { FaUserCircle } from 'react-icons/fa';
 import { getTourMenu } from '../../services/tourService';
+import { xoaPhienDangNhap } from '../../services/session';
 import NotificationDropdown from './NotificationDropdown';
 import { layThongBao, SU_KIEN_THONG_BAO } from '../../services/notificationService';
 import ChangePasswordModal from './ChangePasswordModal';
@@ -91,12 +92,7 @@ const Header = ({ isLoggedIn, onLogout }) => {
   // Xử lý đăng xuất
   const handleLogout = () => {
     closeAll();
-    localStorage.removeItem('isLoggedIn');
-    localStorage.removeItem('userEmail');
-    localStorage.removeItem('userName');
-    localStorage.removeItem('userRole');
-    localStorage.removeItem('authToken');
-    window.dispatchEvent(new Event('authChange'));
+    xoaPhienDangNhap();
     setLoggedIn(false);
     setUserName('');
     setUserRole('');

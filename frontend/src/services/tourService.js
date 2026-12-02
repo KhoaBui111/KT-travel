@@ -3,6 +3,8 @@
    Base URL lấy từ biến môi trường REACT_APP_API_URL
    ============================================ */
 
+import { xuLyLoiXacThuc } from './session';
+
 const API_URL =
   process.env.REACT_APP_API_URL || 'https://kt-travel.onrender.com/api';
 
@@ -21,6 +23,7 @@ async function request(path, options = {}) {
   if (res.status === 204) return null; // DELETE thành công, không có nội dung
 
   const data = await res.json();
+  xuLyLoiXacThuc(res.status, data, Boolean(headers.Authorization)); // token hết hạn / bị khoá
   if (!res.ok) throw data; // 400: { ten_truong: ['lỗi'] } · 401/403/404: { detail: '...' }
   return data;
 }

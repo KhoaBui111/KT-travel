@@ -7,6 +7,7 @@ import Header from '../common/Header';
 import { formatCurrency } from '../../data/mockData';
 import { getPublicTour, getTourReviews } from '../../services/tourService';
 import StarRating from '../common/StarRating';
+import { notify } from '../common/feedback';
 import './TourDetailPage.css';
 
 /**
@@ -99,15 +100,15 @@ const TourDetailPage = () => {
   // Xử lý đặt tour
   const handleBooking = () => {
     if (!departure) {
-      alert('Tour này chưa có lịch khởi hành, vui lòng liên hệ để được tư vấn.');
+      notify.info('Tour này chưa có lịch khởi hành, vui lòng liên hệ để được tư vấn.');
       return;
     }
     if (departure.seats_left < choCan) {
-      alert(`Ngày này chỉ còn ${departure.seats_left} chỗ, vui lòng giảm số khách hoặc chọn ngày khác.`);
+      notify.error(`Ngày này chỉ còn ${departure.seats_left} chỗ, vui lòng giảm số khách hoặc chọn ngày khác.`);
       return;
     }
     if (!localStorage.getItem('authToken')) {
-      alert('Vui lòng đăng nhập để đặt tour.');
+      notify.info('Vui lòng đăng nhập để đặt tour.');
       navigate('/login');
       return;
     }

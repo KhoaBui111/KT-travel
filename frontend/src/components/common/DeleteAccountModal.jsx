@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { FiX, FiAlertTriangle } from 'react-icons/fi';
 import { deleteMyAccount } from '../../services/authService';
+import { notify } from './feedback';
 import './ChangePasswordModal.css'; // dùng chung khung hộp thoại với "Đổi mật khẩu"
 
 /**
@@ -31,7 +32,7 @@ const DeleteAccountModal = ({ isOpen, onClose, onDeleted }) => {
     setLoading(true);
     try {
       const { detail } = await deleteMyAccount(xacNhan);
-      alert(detail);
+      notify.success(detail);
       onDeleted();
     } catch (err) {
       setError(err.message); // vd: "Bạn còn 1 đơn đang chờ thanh toán..."

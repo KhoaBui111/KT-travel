@@ -6,6 +6,7 @@
    - startVnpayPayment / verifyVnpayReturn: thanh toán VNPay sandbox
    ============================================ */
 import { gopLoi } from './authService';
+import { xuLyLoiXacThuc } from './session';
 
 const API_URL =
   process.env.REACT_APP_API_URL || 'https://kt-travel.onrender.com/api';
@@ -25,6 +26,7 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
     throw new Error('Không kết nối được máy chủ. Vui lòng thử lại.');
   }
   const data = await res.json().catch(() => ({}));
+  xuLyLoiXacThuc(res.status, data, Boolean(headers.Authorization)); // token hết hạn / bị khoá
   if (!res.ok) throw new Error(gopLoi(data)); // vd: "Chỉ còn 1 chỗ, không đủ cho 2 khách."
   return data;
 }

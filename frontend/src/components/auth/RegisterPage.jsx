@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { FiEye, FiEyeOff } from 'react-icons/fi';
 import GoogleLoginButton from './GoogleLoginButton';
 import { register } from '../../services/authService';
+import { notify } from '../common/feedback';
 import './RegisterPage.css';
 
 /**
@@ -34,11 +35,11 @@ const RegisterPage = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!agreeTerms) {
-      alert('Vui lòng đồng ý với Điều khoản sử dụng');
+      notify.info('Vui lòng đồng ý với Điều khoản sử dụng');
       return;
     }
     if (formData.password !== formData.confirmPassword) {
-      alert('Mật khẩu xác nhận không khớp');
+      notify.error('Mật khẩu xác nhận không khớp');
       return;
     }
 
@@ -51,10 +52,10 @@ const RegisterPage = () => {
         hoTen: formData.fullName.trim(),
         soDienThoai: formData.phone.trim(),
       });
-      alert('Đăng ký tài khoản thành công! Vui lòng đăng nhập để tiếp tục.');
+      notify.success('Đăng ký tài khoản thành công! Vui lòng đăng nhập để tiếp tục.');
       navigate('/login');
     } catch (err) {
-      alert(err.message); // vd: "Email này đã được đăng ký."
+      notify.error(err.message); // vd: "Email này đã được đăng ký."
     } finally {
       setLoading(false);
     }

@@ -4,6 +4,8 @@ import { FiHome, FiLogOut } from 'react-icons/fi';
 import { FaUserCircle } from 'react-icons/fa';
 import logoImg from '../../assets/logo.png';
 import './Sidebar.css';
+import { xoaPhienDangNhap } from '../../services/session';
+import { notify } from './feedback';
 
 /**
  * Sidebar Component - Thanh điều hướng bên trái cho Admin
@@ -17,13 +19,8 @@ const Sidebar = () => {
   const currentPath = location.pathname;
 
   const handleLogout = () => {
-    localStorage.removeItem('isLoggedIn');
-    localStorage.removeItem('userEmail');
-    localStorage.removeItem('userName');
-    localStorage.removeItem('userRole');
-    localStorage.removeItem('authToken');
-    window.dispatchEvent(new Event('authChange'));
-    alert('Đã đăng xuất thành công khỏi hệ thống Quản trị!');
+    xoaPhienDangNhap();
+    notify.success('Đã đăng xuất khỏi hệ thống Quản trị.');
     navigate('/', { replace: true });
   };
 

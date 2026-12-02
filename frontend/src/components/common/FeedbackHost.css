@@ -1,0 +1,125 @@
+/* Toast + hộp thoại thay cho alert / confirm / prompt */
+.fb-toasts {
+  position: fixed;
+  top: 84px;
+  right: 20px;
+  z-index: 3000;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: min(380px, calc(100vw - 40px));
+}
+
+.fb-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+  border-left: 4px solid;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: #1f2937;
+  animation: fb-vao 0.2s ease-out;
+  white-space: pre-line; /* giữ xuống dòng \n trong nội dung */
+}
+
+.fb-toast-success { border-color: #16a34a; }
+.fb-toast-success .fb-toast-icon { color: #16a34a; }
+.fb-toast-error { border-color: #dc2626; }
+.fb-toast-error .fb-toast-icon { color: #dc2626; }
+.fb-toast-info { border-color: #2563eb; }
+.fb-toast-info .fb-toast-icon { color: #2563eb; }
+
+.fb-toast-icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.fb-toast-text {
+  flex: 1;
+}
+
+.fb-toast-close {
+  border: none;
+  background: none;
+  color: #9ca3af;
+  cursor: pointer;
+  padding: 0;
+}
+
+.fb-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 3100;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.fb-dialog {
+  width: 100%;
+  max-width: 420px;
+  background: #fff;
+  border-radius: 14px;
+  padding: 24px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.3);
+  animation: fb-vao 0.15s ease-out;
+}
+
+.fb-dialog-title {
+  margin: 0 0 8px;
+  font-size: 1.15rem;
+  color: #111827;
+}
+
+.fb-dialog-message {
+  margin: 0 0 16px;
+  color: #4b5563;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.fb-dialog-input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1.5px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 0.95rem;
+  margin-bottom: 16px;
+  font-family: inherit;
+  box-sizing: border-box;
+}
+
+.fb-dialog-input:focus {
+  outline: none;
+  border-color: #2196f3;
+}
+
+.fb-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.fb-btn {
+  padding: 9px 18px;
+  border-radius: 8px;
+  border: none;
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 0.92rem;
+}
+
+.fb-btn-cancel { background: #f3f4f6; color: #374151; }
+.fb-btn-ok { background: #2196f3; color: #fff; }
+.fb-btn-danger { background: #dc2626; color: #fff; }
+
+@keyframes fb-vao {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}

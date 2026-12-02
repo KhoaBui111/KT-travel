@@ -4,6 +4,7 @@ import Header from '../common/Header';
 import Stepper from '../common/Stepper';
 import { buildBookingPayload, quoteBooking, getAgeGroups } from '../../services/bookingService';
 import { getMe } from '../../services/authService';
+import { notify } from '../common/feedback';
 import './CustomerInfoPage.css';
 
 /**
@@ -126,28 +127,34 @@ const CustomerInfoPage = () => {
       .filter((x) => x.kq)
       .map(({ p, i }) => `• Hành khách ${i + 1} (${p.fullName || p.loai})`);
     if (loi.length) {
-      alert(
+      notify.error(
         'Ngày sinh chưa khớp với nhóm khách đã chọn:\n' + loi.join('\n') +
           '\n\nVui lòng sửa ngày sinh hoặc bấm nút chuyển nhóm ở ô cảnh báo màu vàng.'
       );
       return;
     }
-    if (soLuong('Người lớn') < 1) return alert('Mỗi đơn cần ít nhất 1 người lớn.');
-    if (soLuong('Em bé') > soLuong('Người lớn')) return alert('Mỗi em bé phải đi kèm 1 người lớn.');
+    if (soLuong('Người lớn') < 1) {
+      notify.error('Mỗi đơn cần ít nhất 1 người lớn.');
+      return;
+    }
+    if (soLuong('Em bé') > soLuong('Người lớn')) {
+      notify.error('Mỗi em bé phải đi kèm 1 người lớn.');
+      return;
+    }
     setLoading(true);
     try {
       const quote = await quoteBooking(
         buildBookingPayload({ departureId: bookingState.departure.id, passengers })
       );
       if (!quote.du_cho) {
-        alert(`Ngày này chỉ còn ${quote.con_cho} chỗ, không đủ cho ${quote.so_cho_can} khách.`);
+        notify.error(`Ngày này chỉ còn ${quote.con_cho} chỗ, không đủ cho ${quote.so_cho_can} khách.`);
         return;
       }
       navigate('/booking/confirm', {
         state: { ...bookingState, customerInfo: formData, passengers, quote }
       });
     } catch (err) {
-      alert(err.message); // vd: "Mỗi đơn cần ít nhất 1 người lớn (từ 12 tuổi)."
+      notify.error(err.message); // vd: "Mỗi đơn cần ít nhất 1 người lớn (từ 12 tuổi)."
     } finally {
       setLoading(false);
     }

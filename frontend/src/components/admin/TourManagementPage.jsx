@@ -4,6 +4,7 @@ import { formatCurrency } from '../../data/mockData';
 import { getAllToursAdmin, deleteTour, setTourStatus, errorMessages, laTrongNuoc } from '../../services/tourService';
 import { Link, useNavigate } from 'react-router-dom';
 import { FiSearch, FiEdit, FiEye, FiPlus, FiTrash2, FiPause, FiPlay } from 'react-icons/fi';
+import { notify, confirmDialog } from '../common/feedback';
 import './TourManagementPage.css';
 
 /**
@@ -28,27 +29,35 @@ const TourManagementPage = () => {
 
   // Xoá tour: hỏi xác nhận → gọi API → bỏ tour khỏi danh sách đang hiển thị
   const handleDelete = async (tour) => {
-    if (!window.confirm(`Xoá tour "${tour.name}"?`)) return;
+    const ok = await confirmDialog({
+      title: 'Xoá tour?',
+      message: `Xoá tour "${tour.name}"?`,
+      confirmText: 'Xoá',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await deleteTour(tour.id);
       setTours((prev) => prev.filter((t) => t.id !== tour.id));
     } catch (err) {
-      alert(errorMessages(err).join('\n'));
+      notify.error(errorMessages(err).join('\n'));
     }
   };
 
   // Ngừng bán / Mở bán lại: tour ngừng bán bị ẩn khỏi trang khách, đơn cũ vẫn giữ nguyên
   const handleToggleStatus = async (tour) => {
     const ngung = tour.status !== 'NGUNG_BAN';
-    const hoi = ngung
-      ? `Ngừng bán tour "${tour.name}"?\nTour sẽ bị ẩn khỏi trang khách, các đơn đã đặt vẫn giữ nguyên.`
-      : `Mở bán lại tour "${tour.name}"?`;
-    if (!window.confirm(hoi)) return;
+    const ok = await confirmDialog({
+      title: ngung ? `Ngừng bán tour "${tour.name}"?` : `Mở bán lại tour "${tour.name}"?`,
+      message: ngung ? 'Tour sẽ bị ẩn khỏi trang khách, các đơn đã đặt vẫn giữ nguyên.' : undefined,
+      confirmText: ngung ? 'Ngừng bán' : 'Mở bán',
+    });
+    if (!ok) return;
     try {
       const moi = await setTourStatus(tour.id, ngung ? 'NGUNG_BAN' : 'DANG_BAN');
       setTours((prev) => prev.map((t) => (t.id === tour.id ? { ...t, status: moi.status } : t)));
     } catch (err) {
-      alert(errorMessages(err).join('\n'));
+      notify.error(errorMessages(err).join('\n'));
     }
   };
 

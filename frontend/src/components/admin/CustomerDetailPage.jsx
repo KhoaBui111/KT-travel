@@ -14,6 +14,7 @@ import {
   PHUONG_THUC_TT
 } from '../../services/bookingService';
 import StarRating from '../common/StarRating';
+import { notify, confirmDialog, promptDialog } from '../common/feedback';
 import '../public/TransactionDetailPage.css'; // class màu trạng thái (status-*)
 import './CustomerDetailPage.css';
 
@@ -52,26 +53,32 @@ const CustomerDetailPage = () => {
     setDangXuLy(true);
     try {
       setBooking(await hanhDong());
-      alert(thongBao);
+      notify.success(thongBao);
     } catch (err) {
-      alert(err.message);
+      notify.error(err.message);
     } finally {
       setDangXuLy(false);
     }
   };
 
-  const handleConfirm = () => {
-    const ma = window.prompt(
-      `Xác nhận đã thu ${formatCurrency(booking.tong_tien)} cho đơn #${booking.id}?\n` +
-        'Nhập mã giao dịch / số biên lai (không bắt buộc):',
-      ''
-    );
+  const handleConfirm = async () => {
+    const ma = await promptDialog({
+      title: `Xác nhận đã thu ${formatCurrency(booking.tong_tien)} cho đơn #${booking.id}?`,
+      message: 'Nhập mã giao dịch / số biên lai (không bắt buộc):',
+      placeholder: 'Mã giao dịch / số biên lai',
+      defaultValue: '',
+    });
     if (ma === null) return; // bấm Huỷ
     thucHien(() => confirmPayment(booking.id, ma), 'Đã xác nhận thanh toán.');
   };
 
-  const handleComplete = () => {
-    if (!window.confirm(`Đánh dấu đơn #${booking.id} đã HOÀN THÀNH tour?`)) return;
+  const handleComplete = async () => {
+    const ok = await confirmDialog({
+      title: 'Hoàn thành tour?',
+      message: `Đánh dấu đơn #${booking.id} đã HOÀN THÀNH tour?`,
+      confirmText: 'Hoàn thành',
+    });
+    if (!ok) return;
     thucHien(() => completeBooking(booking.id), 'Đơn đã chuyển sang "Hoàn thành".');
   };
 
@@ -81,16 +88,33 @@ const CustomerDetailPage = () => {
       const thongTin = phi.da_thanh_toan
         ? `Phí huỷ ${phi.ty_le_phi}%: ${formatCurrency(phi.phi_huy)}\nHoàn cho khách: ${formatCurrency(phi.so_tien_hoan)}`
         : 'Đơn chưa thanh toán: huỷ miễn phí.';
-      if (!window.confirm(`${thongTin}\n\nHuỷ đơn #${booking.id}?`)) return;
-      const lyDo = window.prompt('Lý do huỷ:', 'Quản trị viên huỷ') ?? '';
+      const ok = await confirmDialog({
+        title: `Huỷ đơn #${booking.id}?`,
+        message: thongTin,
+        confirmText: 'Huỷ đơn',
+        danger: true,
+      });
+      if (!ok) return;
+      const lyDo =
+        (await promptDialog({
+          title: 'Lý do huỷ',
+          placeholder: 'Nhập lý do huỷ',
+          defaultValue: 'Quản trị viên huỷ',
+        })) ?? '';
       thucHien(() => cancelBooking(booking.id, lyDo), 'Đã huỷ đơn, chỗ đã được trả lại.');
     } catch (err) {
-      alert(err.message);
+      notify.error(err.message);
     }
   };
 
-  const handleDeleteReview = () => {
-    if (!window.confirm('Gỡ đánh giá này khỏi trang tour?')) return;
+  const handleDeleteReview = async () => {
+    const ok = await confirmDialog({
+      title: 'Gỡ đánh giá?',
+      message: 'Gỡ đánh giá này khỏi trang tour?',
+      confirmText: 'Gỡ đánh giá',
+      danger: true,
+    });
+    if (!ok) return;
     thucHien(async () => {
       await deleteReview(booking.id);
       return { ...booking, danh_gia: null };

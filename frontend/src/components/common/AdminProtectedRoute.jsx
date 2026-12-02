@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Navigate } from 'react-router-dom';
+import { notify } from './feedback';
 
 /**
  * AdminProtectedRoute - Bảo vệ các route Quản trị viên
@@ -9,9 +10,15 @@ import { Navigate } from 'react-router-dom';
 const AdminProtectedRoute = ({ children }) => {
   const isLoggedIn = localStorage.getItem('isLoggedIn') === 'true';
   const userRole = localStorage.getItem('userRole');
+  const allowed = isLoggedIn && userRole === 'admin';
 
-  if (!isLoggedIn || userRole !== 'admin') {
-    alert('⚠️ Quyền truy cập bị từ chối! Bạn chưa đăng nhập hoặc không có quyền Quản trị viên.');
+  useEffect(() => {
+    if (!allowed) {
+      notify.error('⚠️ Quyền truy cập bị từ chối! Bạn chưa đăng nhập hoặc không có quyền Quản trị viên.');
+    }
+  }, [allowed]);
+
+  if (!allowed) {
     return <Navigate to="/login" replace />;
   }
 
