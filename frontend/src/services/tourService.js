@@ -10,11 +10,13 @@ const API_URL =
 async function request(path, options = {}) {
   const headers = { 'Content-Type': 'application/json' };
   // Thêm / sửa / xoá tour cần token của tài khoản QUAN_TRI (lưu khi đăng nhập)
+  // (GET công khai thì không gửi token, trừ khi gọi với auth: true như trang admin)
   const token = localStorage.getItem('authToken');
-  if (token && options.method && options.method !== 'GET') {
+  if (token && (options.auth || (options.method && options.method !== 'GET'))) {
     headers.Authorization = `Bearer ${token}`;
   }
-  const res = await fetch(`${API_URL}${path}`, { ...options, headers });
+  const { auth, ...fetchOptions } = options;
+  const res = await fetch(`${API_URL}${path}`, { ...fetchOptions, headers });
 
   if (res.status === 204) return null; // DELETE thành công, không có nội dung
 
@@ -23,7 +25,11 @@ async function request(path, options = {}) {
   return data;
 }
 
-export const getTours = () => request('/tours/');
+export const getTours = () => request('/tours/'); // chỉ tour Đang bán
+// Trang admin: lấy cả tour Ngừng bán (cần token QUAN_TRI)
+export const getAllToursAdmin = () => request('/tours/?tat_ca=1', { auth: true });
+// Đổi trạng thái bán: 'DANG_BAN' | 'NGUNG_BAN'
+export const setTourStatus = (id, status) => updateTour(id, { status });
 export const getTour = (id) => request(`/tours/${id}/`);
 // Đánh giá công khai của tour: { rating, review_count, so_sao: {1..5}, results: [...] }
 export const getTourReviews = (id) => request(`/tours/${id}/reviews/`);

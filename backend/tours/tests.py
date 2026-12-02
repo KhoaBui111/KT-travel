@@ -153,3 +153,42 @@ class TourAPITest(APITestCase):
         res = self.client.delete(self.chi_tiet(), **self.admin)
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertTrue(Tour.objects.exists())
+
+
+class NgungBanTest(APITestCase):
+    url = "/api/tours/"
+
+    def setUp(self):
+        self.admin = tao_tai_khoan("admin@kt.vn", "QUAN_TRI")
+        self.khach = tao_tai_khoan("khach@kt.vn", "KHACH_HANG")
+        chung = {"gia_co_ban": 1_000_000, "so_ngay": 2, "so_dem": 1, "diem_khoi_hanh": "Hà Nội"}
+        self.dang_ban = Tour.objects.create(ten_tour="Đang bán", **chung)
+        self.ngung = Tour.objects.create(ten_tour="Ngừng", trang_thai="NGUNG_BAN", **chung)
+
+    def ten(self, res):
+        return sorted(t["name"] for t in res.data)
+
+    def test_danh_sach_cong_khai_an_tour_ngung_ban(self):
+        self.assertEqual(self.ten(self.client.get(self.url)), ["Đang bán"])
+        # khách thường truyền ?tat_ca=1 cũng không thấy
+        res = self.client.get(self.url + "?tat_ca=1", **self.khach)
+        self.assertEqual(self.ten(res), ["Đang bán"])
+
+    def test_admin_xem_tat_ca(self):
+        res = self.client.get(self.url + "?tat_ca=1", **self.admin)
+        self.assertEqual(self.ten(res), ["Ngừng", "Đang bán"])
+        self.assertEqual({t["name"]: t["status"] for t in res.data}["Ngừng"], "NGUNG_BAN")
+
+    def test_van_xem_duoc_chi_tiet_tour_ngung_ban(self):
+        res = self.client.get(f"{self.url}{self.ngung.ma_tour}/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+    def test_admin_doi_trang_thai(self):
+        res = self.client.patch(
+            f"{self.url}{self.dang_ban.ma_tour}/", {"status": "NGUNG_BAN"},
+            format="json", **self.admin,
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.dang_ban.refresh_from_db()
+        self.assertEqual(self.dang_ban.trang_thai, "NGUNG_BAN")
+        self.assertEqual(self.ten(self.client.get(self.url)), [])

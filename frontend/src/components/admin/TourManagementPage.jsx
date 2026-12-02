@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import Sidebar from '../common/Sidebar';
 import { formatCurrency } from '../../data/mockData';
-import { getTours, deleteTour, errorMessages } from '../../services/tourService';
+import { getAllToursAdmin, deleteTour, setTourStatus, errorMessages } from '../../services/tourService';
 import { Link, useNavigate } from 'react-router-dom';
-import { FiSearch, FiEdit, FiEye, FiPlus, FiTrash2 } from 'react-icons/fi';
+import { FiSearch, FiEdit, FiEye, FiPlus, FiTrash2, FiPause, FiPlay } from 'react-icons/fi';
 import './TourManagementPage.css';
 
 /**
@@ -20,7 +20,7 @@ const TourManagementPage = () => {
 
   // Lấy danh sách tour từ Backend khi mở trang
   useEffect(() => {
-    getTours()
+    getAllToursAdmin()
       .then(setTours)
       .catch((err) => setError(errorMessages(err).join(' ')))
       .finally(() => setLoading(false));
@@ -32,6 +32,21 @@ const TourManagementPage = () => {
     try {
       await deleteTour(tour.id);
       setTours((prev) => prev.filter((t) => t.id !== tour.id));
+    } catch (err) {
+      alert(errorMessages(err).join('\n'));
+    }
+  };
+
+  // Ngừng bán / Mở bán lại: tour ngừng bán bị ẩn khỏi trang khách, đơn cũ vẫn giữ nguyên
+  const handleToggleStatus = async (tour) => {
+    const ngung = tour.status !== 'NGUNG_BAN';
+    const hoi = ngung
+      ? `Ngừng bán tour "${tour.name}"?\nTour sẽ bị ẩn khỏi trang khách, các đơn đã đặt vẫn giữ nguyên.`
+      : `Mở bán lại tour "${tour.name}"?`;
+    if (!window.confirm(hoi)) return;
+    try {
+      const moi = await setTourStatus(tour.id, ngung ? 'NGUNG_BAN' : 'DANG_BAN');
+      setTours((prev) => prev.map((t) => (t.id === tour.id ? { ...t, status: moi.status } : t)));
     } catch (err) {
       alert(errorMessages(err).join('\n'));
     }
@@ -91,6 +106,7 @@ const TourManagementPage = () => {
                 <th>Giá</th>
                 <th>Thời lượng</th>
                 <th>Khởi hành</th>
+                <th>Trạng thái</th>
                 <th>Thao tác</th>
               </tr>
             </thead>
@@ -108,6 +124,11 @@ const TourManagementPage = () => {
                   <td>{formatCurrency(tour.price)}</td>
                   <td>{tour.duration}</td>
                   <td>{tour.departure}</td>
+                  <td>
+                    <span className={`tour-status ${tour.status === 'NGUNG_BAN' ? 'ngung' : 'dang'}`}>
+                      {tour.status === 'NGUNG_BAN' ? 'Ngừng bán' : 'Đang bán'}
+                    </span>
+                  </td>
                   <td className="tour-actions-cell">
                     <button
                       className="btn-edit"
@@ -120,6 +141,14 @@ const TourManagementPage = () => {
                       <FiEye size={14} />
                       Chi tiết
                     </Link>
+                    <button
+                      className="btn-edit"
+                      style={{ background: tour.status === 'NGUNG_BAN' ? '#198754' : '#6c757d' }}
+                      onClick={() => handleToggleStatus(tour)}
+                    >
+                      {tour.status === 'NGUNG_BAN' ? <FiPlay size={14} /> : <FiPause size={14} />}
+                      {tour.status === 'NGUNG_BAN' ? 'Mở bán' : 'Ngừng bán'}
+                    </button>
                     <button
                       className="btn-edit"
                       style={{ background: '#dc3545' }}

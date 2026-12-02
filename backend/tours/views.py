@@ -23,9 +23,21 @@ class TourViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         huy_don_qua_han()  # nhả chỗ của các đơn quá hạn giữ chỗ -> số chỗ hiển thị luôn đúng
-        return super().get_queryset().annotate(
+        qs = super().get_queryset().annotate(
             diem_tb=Avg("lich_khoi_hanh__don_dat__danh_gia__so_sao"),
             so_danh_gia=Count("lich_khoi_hanh__don_dat__danh_gia", distinct=True),
+        )
+        # Danh sách công khai chỉ có tour ĐANG BÁN. Trang admin gọi ?tat_ca=1 (kèm token
+        # QUAN_TRI) để thấy cả tour NGỪNG BÁN. Xem chi tiết 1 tour thì vẫn mở được
+        # (khách xem lại tour cũ trong lịch sử đơn), còn đặt tour đã bị chặn ở services.
+        if self.action == "list" and not self._la_quan_tri_xem_tat_ca():
+            qs = qs.filter(trang_thai=Tour.TrangThai.DANG_BAN)
+        return qs
+
+    def _la_quan_tri_xem_tat_ca(self):
+        return (
+            self.request.query_params.get("tat_ca") == "1"
+            and getattr(self.request.user, "vai_tro", None) == "QUAN_TRI"
         )
 
     def get_serializer_class(self):
