@@ -80,13 +80,36 @@ export const toPublicTour = (t) => {
     image,
     gallery: t.gallery?.length ? t.gallery : [image],
     airline: t.airline || 'Đang cập nhật',
-    country: t.country || 'Việt Nam',
+    country: t.country || TRONG_NUOC,
     durationDays: t.durationDays ?? (parseInt(t.duration, 10) || 0), // "5 ngày 4 đêm" -> 5
     dates: departures.map((d) => formatDate(d.date)), // dates[i] luôn khớp departures[i]
     departures,
     description: t.description || 'Lịch trình chi tiết đang được cập nhật.',
     highlights: t.highlights || [],
   };
+};
+
+// Tour trong nước = quốc gia "Việt Nam" (cột quoc_gia); còn lại là tour nước ngoài
+export const TRONG_NUOC = 'Việt Nam';
+export const laTrongNuoc = (tour) => (tour.country || TRONG_NUOC) === TRONG_NUOC;
+
+// Menu "Tour trong nước / ngoài nước" ở Header, dựng từ tour đang bán:
+// trong nước -> các điểm đến, ngoài nước -> các quốc gia. Tải 1 lần rồi dùng lại.
+let menuPromise = null;
+export const getTourMenu = () => {
+  if (!menuPromise) {
+    const duyNhat = (ds) => [...new Set(ds.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi'));
+    menuPromise = getPublicTours()
+      .then((tours) => ({
+        domestic: duyNhat(tours.filter(laTrongNuoc).map((t) => t.destination)),
+        international: duyNhat(tours.filter((t) => !laTrongNuoc(t)).map((t) => t.country)),
+      }))
+      .catch((err) => {
+        menuPromise = null; // lỗi mạng -> lần mở menu sau thử lại
+        throw err;
+      });
+  }
+  return menuPromise;
 };
 
 export const getPublicTours = () =>

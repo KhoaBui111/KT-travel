@@ -57,6 +57,10 @@ class TourSerializer(serializers.ModelSerializer):
     destination = serializers.CharField(
         source="diem_den", max_length=100, required=False, allow_blank=True
     )
+    # Quốc gia: "Việt Nam" = tour trong nước. Bỏ trống -> "Việt Nam"
+    country = serializers.CharField(
+        source="quoc_gia", max_length=100, required=False, allow_blank=True
+    )
     airline = serializers.CharField(
         source="phuong_tien", max_length=100, required=False, allow_blank=True, allow_null=True
     )
@@ -83,7 +87,7 @@ class TourSerializer(serializers.ModelSerializer):
     class Meta:
         model = Tour
         fields = [
-            "id", "name", "price", "duration", "departure", "destination", "airline",
+            "id", "name", "price", "duration", "departure", "destination", "country", "airline",
             "description", "highlights", "dates", "seats", "departures", "gallery",
             "image", "status", "created_at",
         ]
@@ -154,6 +158,7 @@ class TourSerializer(serializers.ModelSerializer):
             setattr(tour, field, value)
         if not tour.diem_den:
             tour.diem_den = tour.ten_tour
+        tour.quoc_gia = (tour.quoc_gia or "").strip() or Tour.TRONG_NUOC
         anh = tour.thu_vien_anh or []
         # hinh_anh (ảnh đại diện) chỉ lưu URL ngắn; ảnh base64 nằm trong thu_vien_anh
         tour.hinh_anh = anh[0] if anh and not anh[0].startswith("data:") else None

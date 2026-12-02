@@ -192,3 +192,36 @@ class NgungBanTest(APITestCase):
         self.dang_ban.refresh_from_db()
         self.assertEqual(self.dang_ban.trang_thai, "NGUNG_BAN")
         self.assertEqual(self.ten(self.client.get(self.url)), [])
+
+
+class QuocGiaTest(APITestCase):
+    url = "/api/tours/"
+
+    def setUp(self):
+        self.admin = tao_tai_khoan("admin@kt.vn", "QUAN_TRI")
+
+    def tao(self, **them):
+        data = {
+            "name": "Tour", "price": 1_000_000, "duration": "3 ngày 2 đêm", "departure": "Hà Nội",
+        }
+        data.update(them)
+        return self.client.post(self.url, data, format="json", **self.admin)
+
+    def test_mac_dinh_la_viet_nam(self):
+        res = self.tao(destination="Sapa")
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+        self.assertEqual(res.data["country"], "Việt Nam")
+        self.assertEqual(res.data["destination"], "Sapa")
+
+    def test_tour_nuoc_ngoai(self):
+        res = self.tao(destination="Tokyo", country="Nhật Bản")
+        self.assertEqual(res.data["country"], "Nhật Bản")
+        tour = Tour.objects.get(pk=res.data["id"])
+        self.assertFalse(tour.la_trong_nuoc)
+        # danh sách công khai trả về country
+        ds = self.client.get(self.url).data
+        self.assertEqual(ds[0]["country"], "Nhật Bản")
+
+    def test_country_trong_thanh_viet_nam(self):
+        res = self.tao(destination="Đà Nẵng", country="  ")
+        self.assertEqual(res.data["country"], "Việt Nam")

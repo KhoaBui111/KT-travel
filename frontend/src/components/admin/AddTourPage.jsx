@@ -5,7 +5,10 @@ import { FiUpload, FiX, FiPlus } from 'react-icons/fi';
 import { getTour, createTour, updateTour, errorMessages, formatDate } from '../../services/tourService';
 import './AddTourPage.css';
 
-const AIRLINE_OPTIONS = ['VietJet', 'Vietnam Airlines', 'Bamboo Airways', 'Xe khách'];
+const AIRLINE_OPTIONS = [
+  'Vietnam Airlines', 'Vietjet Air', 'Bamboo Airways', 'Vietravel Airlines',
+  'Korean Air', 'Japan Airlines', 'Xe limousine', 'Xe khách', 'Tàu hoả',
+];
 const MAX_IMAGES = 10;
 
 /**
@@ -54,6 +57,9 @@ const AddTourPage = ({ isEdit = false }) => {
     duration: '',
     airline: '',
     departure: '',
+    destination: '',
+    loai: 'trong-nuoc', // 'trong-nuoc' | 'ngoai-nuoc'
+    country: '',        // chỉ dùng khi tour ngoài nước
     price: ''
   });
   const [newDate, setNewDate] = useState('');
@@ -76,6 +82,9 @@ const AddTourPage = ({ isEdit = false }) => {
             duration: tour.duration || '',
             airline: tour.airline || '',
             departure: tour.departure || '',
+            destination: tour.destination || '',
+            loai: (tour.country || 'Việt Nam') === 'Việt Nam' ? 'trong-nuoc' : 'ngoai-nuoc',
+            country: (tour.country || 'Việt Nam') === 'Việt Nam' ? '' : tour.country,
             price: tour.price ? String(tour.price) : '',
             seats: ''
           });
@@ -180,6 +189,8 @@ const AddTourPage = ({ isEdit = false }) => {
       price: Number(formData.price),
       duration: formData.duration,
       departure: formData.departure,
+      destination: formData.destination.trim(),
+      country: formData.loai === 'trong-nuoc' ? 'Việt Nam' : formData.country.trim(),
       airline: formData.airline,
       description: formData.description,
       highlights: formData.highlights.split('\n').map(s => s.trim()).filter(Boolean),
@@ -212,9 +223,6 @@ const AddTourPage = ({ isEdit = false }) => {
   };
 
   // Giữ được giá trị hãng cũ nếu không nằm trong danh sách có sẵn
-  const airlineOptions = formData.airline && !AIRLINE_OPTIONS.includes(formData.airline)
-    ? [formData.airline, ...AIRLINE_OPTIONS]
-    : AIRLINE_OPTIONS;
 
   return (
     <div className="admin-layout">
@@ -241,6 +249,42 @@ const AddTourPage = ({ isEdit = false }) => {
               className="form-input"
               required
             />
+          </div>
+
+          {/* Điểm đến + Loại tour (+ Quốc gia nếu ngoài nước) */}
+          <div className="form-row">
+            <div className="form-group">
+              <label className="form-label">Điểm đến</label>
+              <input
+                type="text"
+                name="destination"
+                value={formData.destination}
+                onChange={handleChange}
+                placeholder={formData.loai === 'trong-nuoc' ? 'VD: Hà Giang, Phú Quốc' : 'VD: Tokyo, Seoul'}
+                className="form-input"
+                required
+              />
+              <p className="field-hint">Hiện ở menu, "Điểm đến phổ biến" và dùng để tìm kiếm.</p>
+            </div>
+            <div className="form-group">
+              <label className="form-label">Loại tour</label>
+              <select name="loai" value={formData.loai} onChange={handleChange} className="form-select">
+                <option value="trong-nuoc">Tour trong nước (Việt Nam)</option>
+                <option value="ngoai-nuoc">Tour ngoài nước</option>
+              </select>
+              {formData.loai === 'ngoai-nuoc' && (
+                <input
+                  type="text"
+                  name="country"
+                  value={formData.country}
+                  onChange={handleChange}
+                  placeholder="Quốc gia, VD: Nhật Bản"
+                  className="form-input"
+                  style={{ marginTop: 8 }}
+                  required
+                />
+              )}
+            </div>
           </div>
 
           {/* Lịch trình / mô tả tour */}
@@ -397,17 +441,21 @@ const AddTourPage = ({ isEdit = false }) => {
             </div>
             <div className="form-group">
               <label className="form-label">Hãng / Phương tiện</label>
-              <select
+              <input
+                type="text"
                 name="airline"
+                list="airline-goi-y"
                 value={formData.airline}
                 onChange={handleChange}
-                className="form-select"
-              >
-                <option value="">Chọn hãng / phương tiện</option>
-                {airlineOptions.map((opt) => (
-                  <option key={opt} value={opt}>{opt}</option>
+                placeholder="VD: Vietnam Airlines, Xe limousine..."
+                className="form-input"
+              />
+              {/* Gợi ý sẵn, nhưng vẫn gõ được hãng khác (Korean Air, Tàu hoả...) */}
+              <datalist id="airline-goi-y">
+                {AIRLINE_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt} />
                 ))}
-              </select>
+              </datalist>
             </div>
           </div>
 

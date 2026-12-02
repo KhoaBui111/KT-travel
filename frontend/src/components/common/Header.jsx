@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FiSearch, FiBell, FiChevronDown, FiShoppingCart, FiKey, FiLogOut, FiShield, FiUserX } from 'react-icons/fi';
 import { FaUserCircle } from 'react-icons/fa';
-import { tourMenuData } from '../../data/mockData';
+import { getTourMenu } from '../../services/tourService';
 import NotificationDropdown from './NotificationDropdown';
 import { layThongBao, SU_KIEN_THONG_BAO } from '../../services/notificationService';
 import ChangePasswordModal from './ChangePasswordModal';
@@ -29,6 +29,7 @@ const Header = ({ isLoggedIn, onLogout }) => {
   const [notifications, setNotifications] = useState([]);
   const [notifLoading, setNotifLoading] = useState(false);
   const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const [tourMenu, setTourMenu] = useState(null); // { domestic: [điểm đến], international: [quốc gia] }
   const [showChangePassword, setShowChangePassword] = useState(false);
   const [showDeleteAccount, setShowDeleteAccount] = useState(false);
 
@@ -115,6 +116,52 @@ const Header = ({ isLoggedIn, onLogout }) => {
     setSearchKeyword('');
   };
 
+  // Menu tour: lấy từ tour đang bán (chỉ tải khi mở menu lần đầu)
+  const openTourMenu = (loai) => {
+    if (!tourMenu) {
+      getTourMenu()
+        .then(setTourMenu)
+        .catch(() => setTourMenu({ domestic: [], international: [] }));
+    }
+    toggleDropdown(loai);
+  };
+
+  const renderTourMenu = (loai) => {
+    const laTrongNuoc = loai === 'domestic';
+    const ds = tourMenu ? tourMenu[loai] : null;
+    return (
+      <div className="dropdown-menu">
+        <div className="dropdown-section">
+          <h4 className="dropdown-heading">{laTrongNuoc ? 'Điểm đến' : 'Quốc gia'}</h4>
+          <ul className="dropdown-list">
+            <li>
+              <Link
+                to={`/search?loai=${laTrongNuoc ? 'trong-nuoc' : 'ngoai-nuoc'}`}
+                className="dropdown-link"
+                onClick={closeAll}
+              >
+                <strong>Tất cả tour {laTrongNuoc ? 'trong nước' : 'ngoài nước'}</strong>
+              </Link>
+            </li>
+            {!ds && <li className="dropdown-link">Đang tải...</li>}
+            {ds && ds.length === 0 && <li className="dropdown-link">Chưa có tour</li>}
+            {ds && ds.map((ten) => (
+              <li key={ten}>
+                <Link
+                  to={`/search?q=${encodeURIComponent(ten)}`}
+                  className="dropdown-link"
+                  onClick={closeAll}
+                >
+                  {ten}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <>
       {/* Overlay để đóng dropdown khi click ra ngoài */}
@@ -133,64 +180,22 @@ const Header = ({ isLoggedIn, onLogout }) => {
             <div className="nav-item">
               <button 
                 className={`nav-link ${activeDrop === 'domestic' ? 'active' : ''}`}
-                onClick={() => toggleDropdown('domestic')}
+                onClick={() => openTourMenu('domestic')}
               >
                 Tour trong nước <FiChevronDown className="chevron-icon" />
               </button>
-              {activeDrop === 'domestic' && (
-                <div className="dropdown-menu">
-                  {tourMenuData.domestic.regions.map((region) => (
-                    <div key={region.name} className="dropdown-section">
-                      <h4 className="dropdown-heading">{region.name}</h4>
-                      <ul className="dropdown-list">
-                        {region.destinations.map((dest) => (
-                          <li key={dest}>
-                            <Link 
-                              to={`/search?q=${encodeURIComponent(dest)}`} 
-                              className="dropdown-link" 
-                              onClick={closeAll}
-                            >
-                              {dest}
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              )}
+              {activeDrop === 'domestic' && renderTourMenu('domestic')}
             </div>
 
             {/* Tour ngoài nước */}
             <div className="nav-item">
               <button 
                 className={`nav-link ${activeDrop === 'international' ? 'active' : ''}`}
-                onClick={() => toggleDropdown('international')}
+                onClick={() => openTourMenu('international')}
               >
                 Tour ngoài nước <FiChevronDown className="chevron-icon" />
               </button>
-              {activeDrop === 'international' && (
-                <div className="dropdown-menu">
-                  {tourMenuData.international.regions.map((region) => (
-                    <div key={region.name} className="dropdown-section">
-                      <h4 className="dropdown-heading">{region.name}</h4>
-                      <ul className="dropdown-list">
-                        {region.destinations.map((dest) => (
-                          <li key={dest}>
-                            <Link 
-                              to={`/search?q=${encodeURIComponent(dest)}`} 
-                              className="dropdown-link" 
-                              onClick={closeAll}
-                            >
-                              {dest}
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              )}
+              {activeDrop === 'international' && renderTourMenu('international')}
             </div>
           </nav>
 

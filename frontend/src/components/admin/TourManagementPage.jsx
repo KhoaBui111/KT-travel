@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import Sidebar from '../common/Sidebar';
 import { formatCurrency } from '../../data/mockData';
-import { getAllToursAdmin, deleteTour, setTourStatus, errorMessages } from '../../services/tourService';
+import { getAllToursAdmin, deleteTour, setTourStatus, errorMessages, laTrongNuoc } from '../../services/tourService';
 import { Link, useNavigate } from 'react-router-dom';
 import { FiSearch, FiEdit, FiEye, FiPlus, FiTrash2, FiPause, FiPlay } from 'react-icons/fi';
 import './TourManagementPage.css';
@@ -53,10 +53,11 @@ const TourManagementPage = () => {
   };
 
   // Lọc tours theo tìm kiếm và vùng miền
-  // (Backend MVP chưa có trường region: tour không có region vẫn hiện ở mọi bộ lọc)
+  // Trong nước / ngoài nước dựa vào quốc gia (country = "Việt Nam" là trong nước)
   const filteredTours = tours.filter(tour => {
     const matchSearch = tour.name.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchFilter = filterRegion === 'all' || !tour.region || tour.region === filterRegion;
+    const matchFilter = filterRegion === 'all'
+      || (filterRegion === 'domestic' ? laTrongNuoc(tour) : !laTrongNuoc(tour));
     return matchSearch && matchFilter;
   });
 
@@ -120,7 +121,13 @@ const TourManagementPage = () => {
                       className="tour-thumbnail"
                     />
                   </td>
-                  <td className="tour-name-cell">{tour.name}</td>
+                  <td className="tour-name-cell">
+                    {tour.name}
+                    <div className="tour-name-sub">
+                      {tour.destination}
+                      {!laTrongNuoc(tour) && tour.country !== tour.destination ? ` · ${tour.country}` : ''}
+                    </div>
+                  </td>
                   <td>{formatCurrency(tour.price)}</td>
                   <td>{tour.duration}</td>
                   <td>{tour.departure}</td>

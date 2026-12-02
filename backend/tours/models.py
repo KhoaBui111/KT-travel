@@ -17,6 +17,8 @@ class Tour(models.Model):
     ten_tour = models.CharField(max_length=200)
     diem_khoi_hanh = models.CharField(max_length=100)
     diem_den = models.CharField(max_length=100)
+    # "Việt Nam" = tour trong nước; khác = tour nước ngoài (thêm ở migration 0006)
+    quoc_gia = models.CharField(max_length=100, default="Việt Nam")
     so_ngay = models.SmallIntegerField()
     so_dem = models.SmallIntegerField()
     phuong_tien = models.CharField(max_length=100, null=True, blank=True)
@@ -42,6 +44,12 @@ class Tour(models.Model):
                 name="tour_so_dem_hop_le",
             ),
         ]
+
+    TRONG_NUOC = "Việt Nam"
+
+    @property
+    def la_trong_nuoc(self):
+        return self.quoc_gia == self.TRONG_NUOC
 
     def __str__(self):
         return self.ten_tour
