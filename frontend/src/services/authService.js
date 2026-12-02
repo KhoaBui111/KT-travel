@@ -118,6 +118,9 @@ export const resetUserPassword = (id) =>
 export const deleteUser = (id, xacNhan) =>
   adminRequest(`/auth/users/${id}/`, { method: 'DELETE', body: { xac_nhan: xacNhan } });
 
+// Thông tin tài khoản đang đăng nhập: { ma_tk, email, ho_ten, so_dien_thoai, vai_tro, ... }
+export const getMe = () => adminRequest('/auth/me/');
+
 // Khách tự huỷ tài khoản. xacNhan = mật khẩu (tài khoản Google chưa có mật khẩu: email)
 export const deleteMyAccount = (xacNhan) =>
   adminRequest('/auth/me/', { method: 'DELETE', body: { xac_nhan: xacNhan } });

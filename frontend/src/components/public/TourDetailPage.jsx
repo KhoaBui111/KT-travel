@@ -84,6 +84,17 @@ const TourDetailPage = () => {
   const departure = tour.departures[selectedDate];
   const choCan = adults + children;
   const khongDatDuoc = !departure || departure.seats_left < choCan;
+  // Giới hạn giống backend: đủ chỗ trống, tối đa 20 khách/đơn, mỗi em bé đi kèm 1 người lớn
+  const SO_KHACH_TOI_DA = 20;
+  const conCho = departure ? departure.seats_left : 0;
+  const hetChoThem = choCan >= conCho || adults + children + infants >= SO_KHACH_TOI_DA;
+  const duEmBe = infants >= adults || adults + children + infants >= SO_KHACH_TOI_DA;
+  // Giảm người lớn thì số em bé không được vượt số người lớn còn lại
+  const giamNguoiLon = () => {
+    if (adults <= 1) return;
+    setAdults(adults - 1);
+    setInfants((eb) => Math.min(eb, adults - 1));
+  };
 
   // Xử lý đặt tour
   const handleBooking = () => {
@@ -231,7 +242,7 @@ const TourDetailPage = () => {
                 <div className="people-counter">
                   <button
                     className="counter-btn"
-                    onClick={() => adjustCount(setAdults, adults, -1, 1)}
+                    onClick={giamNguoiLon}
                     disabled={adults <= 1}
                   >
                     <FaMinus size={12} />
@@ -240,6 +251,8 @@ const TourDetailPage = () => {
                   <button
                     className="counter-btn"
                     onClick={() => adjustCount(setAdults, adults, 1)}
+                    disabled={hetChoThem}
+                    title={hetChoThem ? 'Đã hết chỗ trống cho ngày này' : undefined}
                   >
                     <FaPlus size={12} />
                   </button>
@@ -263,6 +276,8 @@ const TourDetailPage = () => {
                   <button
                     className="counter-btn"
                     onClick={() => adjustCount(setChildren, children, 1)}
+                    disabled={hetChoThem}
+                    title={hetChoThem ? 'Đã hết chỗ trống cho ngày này' : undefined}
                   >
                     <FaPlus size={12} />
                   </button>
@@ -272,7 +287,9 @@ const TourDetailPage = () => {
               <div className="people-row">
                 <div className="people-label">
                   <span className="people-type">Em bé</span>
-                  <span className="people-note">Miễn phí</span>
+                  <span className="people-note">
+                    {infants >= adults ? 'Mỗi em bé cần 1 người lớn đi kèm' : 'Miễn phí'}
+                  </span>
                 </div>
                 <div className="people-counter">
                   <button
@@ -286,6 +303,8 @@ const TourDetailPage = () => {
                   <button
                     className="counter-btn"
                     onClick={() => adjustCount(setInfants, infants, 1)}
+                    disabled={duEmBe}
+                    title={duEmBe ? 'Mỗi em bé cần 1 người lớn đi kèm' : undefined}
                   >
                     <FaPlus size={12} />
                   </button>
