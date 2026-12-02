@@ -3,9 +3,29 @@ import { Link, useNavigate } from 'react-router-dom';
 import { FiSearch } from 'react-icons/fi';
 import Header from '../common/Header';
 import TourCard from '../common/TourCard';
-import { destinations } from '../../data/mockData';
-import { getPublicTours } from '../../services/tourService';
+import { getPublicTours, DEFAULT_IMAGE } from '../../services/tourService';
+import { formatCurrency } from '../../data/mockData';
 import './HomePage.css';
+
+// Điểm đến phổ biến: chỉ cần sửa danh sách tên này.
+// Ảnh và giá "từ ..." lấy từ chính các tour có điểm đến (diem_den) trùng tên,
+// nên khi admin gắn ảnh cho tour thì ảnh ở đây tự đổi theo.
+const DIEM_DEN_PHO_BIEN = ['Hà Giang', 'Phú Quốc', 'Nhật Bản', 'Hàn Quốc'];
+
+const taoDiemDen = (tours) =>
+  DIEM_DEN_PHO_BIEN.map((ten) => {
+    const cungDiemDen = tours.filter((t) => t.destination === ten);
+    const coAnh = cungDiemDen.find((t) => t.image && t.image !== DEFAULT_IMAGE);
+    const giaThapNhat = cungDiemDen.length
+      ? Math.min(...cungDiemDen.map((t) => t.price))
+      : null;
+    return {
+      ten,
+      anh: coAnh ? coAnh.image : DEFAULT_IMAGE,
+      soTour: cungDiemDen.length,
+      giaThapNhat,
+    };
+  });
 
 /**
  * HomePage Component - Trang chủ KT Travel
@@ -70,16 +90,21 @@ const HomePage = () => {
         <div className="container">
           <h2 className="section-title">Điểm đến phổ biến</h2>
           <div className="destinations-grid">
-            {destinations.map((dest) => (
-              <Link 
-                to={`/search?q=${encodeURIComponent(dest.name)}`} 
-                className="destination-item" 
-                key={dest.id}
+            {taoDiemDen(tours).map((dest) => (
+              <Link
+                to={`/search?q=${encodeURIComponent(dest.ten)}`}
+                className="destination-item"
+                key={dest.ten}
               >
                 <div className="destination-image">
-                  <img src={dest.image} alt={dest.name} />
+                  <img src={dest.anh} alt={dest.ten} />
                 </div>
-                <span className="destination-name">{dest.name}</span>
+                <span className="destination-name">{dest.ten}</span>
+                {dest.giaThapNhat !== null && (
+                  <span className="destination-meta">
+                    {dest.soTour} tour · từ {formatCurrency(dest.giaThapNhat)}
+                  </span>
+                )}
               </Link>
             ))}
           </div>

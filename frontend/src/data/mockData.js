@@ -317,14 +317,6 @@ export const dashboardStats = {
   ]
 };
 
-// Destinations cho trang chủ
-export const destinations = [
-  { id: 1, name: 'Từ Cẩm Thành', image: '/assets/images/destinations/tu-cam-thanh.jpg' },
-  { id: 2, name: 'Núi Phú Sĩ', image: 'https://images.unsplash.com/photo-1490806843957-31f4c9a91c65?w=300&h=200&fit=crop' },
-  { id: 3, name: 'Bình Nhưỡng', image: '/assets/images/destinations/binh-nhuong.jpg' },
-  { id: 4, name: 'Thanh Hóa', image: '/assets/images/destinations/thanh-hoa-thanh-nha-ho.jpg' }
-];
-
 // Format tiền VND
 export const formatCurrency = (amount) => {
   return new Intl.NumberFormat('vi-VN').format(amount) + ' đ';
