@@ -1,0 +1,121 @@
+/* Trang thông tin tĩnh: Liên hệ / Chính sách bảo mật / Điều khoản */
+.info-page {
+  background: var(--light-gray);
+  min-height: 100vh;
+}
+
+.info-layout {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 30px;
+  padding: 40px 15px 60px;
+  align-items: start;
+}
+
+.info-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: #fff;
+  border-radius: var(--radius-lg);
+  padding: 12px;
+  box-shadow: var(--shadow-sm);
+  position: sticky;
+  top: 90px;
+}
+
+.info-nav a {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  color: var(--dark-navy);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.info-nav a:hover {
+  background: var(--light-gray);
+}
+
+.info-nav a.active {
+  background: var(--primary-blue);
+  color: #fff;
+}
+
+.info-content {
+  background: #fff;
+  border-radius: var(--radius-lg);
+  padding: 32px 40px;
+  box-shadow: var(--shadow-sm);
+  line-height: 1.7;
+  color: #374151;
+}
+
+.info-content h1 {
+  font-size: 1.8rem;
+  color: var(--dark-navy);
+  margin-bottom: 16px;
+}
+
+.info-content h2 {
+  font-size: 1.2rem;
+  color: var(--dark-navy);
+  margin: 28px 0 10px;
+}
+
+.info-content h3 {
+  font-size: 1rem;
+  color: var(--dark-navy);
+  margin: 18px 0 6px;
+}
+
+.info-content ul {
+  padding-left: 22px;
+  margin: 8px 0;
+}
+
+.info-content li {
+  margin-bottom: 6px;
+}
+
+.info-content a {
+  color: var(--primary-blue);
+}
+
+.info-table {
+  border-collapse: collapse;
+  margin: 10px 0 14px;
+  min-width: 320px;
+}
+
+.info-table th,
+.info-table td {
+  border: 1px solid #e5e7eb;
+  padding: 8px 14px;
+  text-align: left;
+}
+
+.info-table th {
+  background: #f9fafb;
+}
+
+@media (max-width: 768px) {
+  .info-layout {
+    grid-template-columns: 1fr;
+    padding-top: 20px;
+  }
+
+  .info-nav {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .info-content {
+    padding: 20px;
+  }
+
+  .info-table {
+    min-width: 0;
+    width: 100%;
+  }
+}

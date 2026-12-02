@@ -3,7 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { FiSearch, FiBell, FiChevronDown, FiShoppingCart, FiKey, FiLogOut, FiShield, FiUserX } from 'react-icons/fi';
 import { FaUserCircle } from 'react-icons/fa';
 import { tourMenuData } from '../../data/mockData';
-import NotificationDropdown, { getStoredNotifications } from './NotificationDropdown';
+import NotificationDropdown from './NotificationDropdown';
+import { layThongBao, SU_KIEN_THONG_BAO } from '../../services/notificationService';
 import ChangePasswordModal from './ChangePasswordModal';
 import DeleteAccountModal from './DeleteAccountModal';
 import logoImg from '../../assets/logo.png';
@@ -25,15 +26,23 @@ const Header = ({ isLoggedIn, onLogout }) => {
   const [activeDrop, setActiveDrop] = useState(null); // 'domestic' | 'international' | 'user' | 'notifications' | null
   const [showSearch, setShowSearch] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState('');
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [notifications, setNotifications] = useState([]);
+  const [notifLoading, setNotifLoading] = useState(false);
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
   const [showChangePassword, setShowChangePassword] = useState(false);
   const [showDeleteAccount, setShowDeleteAccount] = useState(false);
 
-  // Cập nhật số thông báo chưa đọc từ localStorage
-  const updateUnreadCount = () => {
-    const list = getStoredNotifications();
-    const count = list.filter(item => !item.isRead).length;
-    setUnreadCount(count);
+  // Tải thông báo từ đơn đặt tour thật (chưa đăng nhập -> danh sách rỗng)
+  const loadNotifications = () => {
+    if (localStorage.getItem('isLoggedIn') !== 'true') {
+      setNotifications([]);
+      return;
+    }
+    setNotifLoading(true);
+    layThongBao()
+      .then(setNotifications)
+      .catch(() => setNotifications([]))
+      .finally(() => setNotifLoading(false));
   };
 
   // Lắng nghe sự kiện authChange, storage và notificationChange để đồng bộ
@@ -44,18 +53,17 @@ const Header = ({ isLoggedIn, onLogout }) => {
       setUserRole(localStorage.getItem('userRole') || '');
     };
 
-    updateUnreadCount();
+    const onAuth = () => { updateAuth(); loadNotifications(); };
+    loadNotifications();
 
-    window.addEventListener('authChange', updateAuth);
+    window.addEventListener('authChange', onAuth);
     window.addEventListener('storage', updateAuth);
-    window.addEventListener('notificationChange', updateUnreadCount);
-    window.addEventListener('storage', updateUnreadCount);
+    window.addEventListener(SU_KIEN_THONG_BAO, loadNotifications);
 
     return () => {
-      window.removeEventListener('authChange', updateAuth);
+      window.removeEventListener('authChange', onAuth);
       window.removeEventListener('storage', updateAuth);
-      window.removeEventListener('notificationChange', updateUnreadCount);
-      window.removeEventListener('storage', updateUnreadCount);
+      window.removeEventListener(SU_KIEN_THONG_BAO, loadNotifications);
     };
   }, []);
 
@@ -203,7 +211,10 @@ const Header = ({ isLoggedIn, onLogout }) => {
                 <div className="nav-item notif-menu">
                   <button 
                     className={`icon-btn notif-btn ${activeDrop === 'notifications' ? 'active' : ''}`} 
-                    onClick={() => toggleDropdown('notifications')}
+                    onClick={() => {
+                      if (activeDrop !== 'notifications') loadNotifications(); // mở ra -> tải mới
+                      toggleDropdown('notifications');
+                    }}
                     title="Thông báo"
                     aria-label="Thông báo"
                   >
@@ -214,7 +225,7 @@ const Header = ({ isLoggedIn, onLogout }) => {
                   </button>
 
                   {activeDrop === 'notifications' && (
-                    <NotificationDropdown onClose={closeAll} />
+                    <NotificationDropdown notifications={notifications} loading={notifLoading} onClose={closeAll} />
                   )}
                 </div>
 

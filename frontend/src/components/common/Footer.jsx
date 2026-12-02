@@ -34,9 +34,9 @@ const Footer = () => {
           {/* Cột 3: Hỗ trợ & Chính sách */}
           <div className="footer-links">
             <h4>Hỗ trợ khách hàng</h4>
-            <Link to="/">Liên hệ hỗ trợ</Link>
-            <Link to="/">Chính sách bảo mật</Link>
-            <Link to="/">Điều khoản sử dụng</Link>
+            <Link to="/thong-tin/lien-he">Liên hệ hỗ trợ</Link>
+            <Link to="/thong-tin/chinh-sach-bao-mat">Chính sách bảo mật</Link>
+            <Link to="/thong-tin/dieu-khoan-su-dung">Điều khoản sử dụng</Link>
             <Link to="/history">Tra cứu đơn tour</Link>
           </div>
 

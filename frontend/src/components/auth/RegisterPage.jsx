@@ -183,9 +183,9 @@ const RegisterPage = () => {
               />
               <span className="terms-text">
                 Tôi đồng ý với{' '}
-                <Link to="/" className="terms-link">Điều khoản sử dụng</Link>
+                <Link to="/thong-tin/dieu-khoan-su-dung" className="terms-link" target="_blank" rel="noopener noreferrer">Điều khoản sử dụng</Link>
                 {' '}và{' '}
-                <Link to="/" className="terms-link">Chính sách bảo mật</Link>
+                <Link to="/thong-tin/chinh-sach-bao-mat" className="terms-link" target="_blank" rel="noopener noreferrer">Chính sách bảo mật</Link>
                 {' '}của KT Travel
               </span>
             </label>

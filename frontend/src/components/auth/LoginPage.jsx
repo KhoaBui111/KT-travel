@@ -64,7 +64,7 @@ const LoginPage = () => {
               <label className="form-label">
                 Mật khẩu<span className="required">*</span>
               </label>
-              <Link to="/" className="forgot-link">Quên mật khẩu?</Link>
+              <Link to="/thong-tin/lien-he" className="forgot-link">Quên mật khẩu?</Link>
             </div>
             <div className="input-password-wrapper">
               <input

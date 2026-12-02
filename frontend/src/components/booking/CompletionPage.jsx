@@ -4,7 +4,7 @@ import { FiCheckCircle } from 'react-icons/fi';
 import Header from '../common/Header';
 import Stepper from '../common/Stepper';
 import { formatCurrency } from '../../data/mockData';
-import { getStoredNotifications } from '../common/NotificationDropdown';
+import { SU_KIEN_THONG_BAO } from '../../services/notificationService';
 import './CompletionPage.css';
 
 /**
@@ -36,25 +36,12 @@ const CompletionPage = () => {
   const booking = location.state?.booking;
   const hasNotified = useRef(false);
 
-  // Đẩy thông báo đặt tour thành công vào Notification Center (1 lần)
+  // Đặt xong -> báo Header tải lại thông báo (1 lần)
   useEffect(() => {
     if (!booking || hasNotified.current) return;
     hasNotified.current = true;
-    try {
-      const newNotif = {
-        id: Date.now(),
-        type: 'booking',
-        title: 'Đặt tour thành công!',
-        content: `Đơn #${booking.id} - "${booking.ten_tour}" đang chờ thanh toán trước ${dinhDangGio(booking.han_giu_cho)}.`,
-        time: 'Vừa xong',
-        isRead: false,
-        link: '/history'
-      };
-      localStorage.setItem('userNotifications', JSON.stringify([newNotif, ...getStoredNotifications()]));
-      window.dispatchEvent(new Event('notificationChange'));
-    } catch (err) {
-      console.error('Lỗi khi thêm thông báo mới:', err);
-    }
+    // Đơn mới đã nằm trong CSDL -> báo Header tải lại thông báo (tạo từ đơn thật)
+    window.dispatchEvent(new Event(SU_KIEN_THONG_BAO));
   }, [booking]);
 
   if (!booking) return <Navigate to="/" replace />;
