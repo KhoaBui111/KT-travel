@@ -9,12 +9,13 @@ import {
   FiDollarSign, 
   FiChevronRight,
   FiSliders,
-  FiAlertCircle
+  FiAlertCircle,
+  FiGlobe
 } from 'react-icons/fi';
 import { MdFlight } from 'react-icons/md';
 import Header from '../common/Header';
 import TourCard from '../common/TourCard';
-import { getPublicTours } from '../../services/tourService';
+import { getPublicTours, laTrongNuoc } from '../../services/tourService';
 import './SearchPage.css';
 
 /**
@@ -72,6 +73,15 @@ const SearchPage = () => {
     setSearchInput(query);
   }, [location.search]);
 
+  // Loại tour lấy từ URL: ?loai=trong-nuoc | ngoai-nuoc (menu Header, Footer dẫn tới)
+  const loaiTour = new URLSearchParams(location.search).get('loai') || 'all';
+  const handleLoaiTour = (value) => {
+    const params = new URLSearchParams(location.search);
+    if (value === 'all') params.delete('loai');
+    else params.set('loai', value);
+    navigate({ search: params.toString() });
+  };
+
   // Xử lý submit tìm kiếm
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -111,15 +121,20 @@ const SearchPage = () => {
   const activeFiltersCount = useMemo(() => {
     let count = 0;
     if (keyword) count++;
+    if (loaiTour !== 'all') count++;
     if (selectedPrice !== 'all') count++;
     if (selectedAirline !== 'all') count++;
     if (selectedDuration !== 'all') count++;
     return count;
-  }, [keyword, selectedPrice, selectedAirline, selectedDuration]);
+  }, [keyword, loaiTour, selectedPrice, selectedAirline, selectedDuration]);
 
   // Lọc và sắp xếp danh sách tour
   const filteredTours = useMemo(() => {
     let result = [...tours];
+
+    // 0. Lọc theo loại tour (trong nước / ngoài nước)
+    if (loaiTour === 'trong-nuoc') result = result.filter(laTrongNuoc);
+    if (loaiTour === 'ngoai-nuoc') result = result.filter((t) => !laTrongNuoc(t));
 
     // 1. Lọc theo từ khóa (Tên tour, quốc gia, khu vực, mô tả, điểm đến)
     if (keyword) {
@@ -129,10 +144,11 @@ const SearchPage = () => {
         const countryMatch = removeAccents(tour.country).includes(normalizedKeyword);
         const continentMatch = tour.continent ? removeAccents(tour.continent).includes(normalizedKeyword) : false;
         const departureMatch = removeAccents(tour.departure).includes(normalizedKeyword);
+        const destinationMatch = tour.destination ? removeAccents(tour.destination).includes(normalizedKeyword) : false;
         const descMatch = tour.description ? removeAccents(tour.description).includes(normalizedKeyword) : false;
         const highlightsMatch = tour.highlights ? tour.highlights.some(h => removeAccents(h).includes(normalizedKeyword)) : false;
 
-        return nameMatch || countryMatch || continentMatch || departureMatch || descMatch || highlightsMatch;
+        return nameMatch || countryMatch || destinationMatch || continentMatch || departureMatch || descMatch || highlightsMatch;
       });
     }
 
@@ -192,7 +208,7 @@ const SearchPage = () => {
     }
 
     return result;
-  }, [tours, keyword, selectedPrice, selectedAirline, selectedDuration, sortBy]);
+  }, [tours, keyword, loaiTour, selectedPrice, selectedAirline, selectedDuration, sortBy]);
 
   // Cấu hình danh sách options bộ lọc giá
   const priceOptions = [
@@ -323,6 +339,36 @@ const SearchPage = () => {
                       <FiX />
                     </button>
                   )}
+                </div>
+              </div>
+
+              {/* BỘ LỌC 0: LOẠI TOUR (đồng bộ với ?loai= trên URL) */}
+              <div className="filter-group">
+                <div className="filter-group-header">
+                  <FiGlobe className="group-icon" />
+                  <h4 className="filter-group-title">Loại tour</h4>
+                </div>
+                <div className="filter-options-list">
+                  {[
+                    { value: 'all', label: 'Tất cả' },
+                    { value: 'trong-nuoc', label: 'Tour trong nước' },
+                    { value: 'ngoai-nuoc', label: 'Tour ngoài nước' },
+                  ].map((opt) => (
+                    <label
+                      key={opt.value}
+                      className={`filter-option-item ${loaiTour === opt.value ? 'selected' : ''}`}
+                    >
+                      <input
+                        type="radio"
+                        name="filter-loai"
+                        value={opt.value}
+                        checked={loaiTour === opt.value}
+                        onChange={(e) => handleLoaiTour(e.target.value)}
+                      />
+                      <span className="custom-radio"></span>
+                      <span className="option-label">{opt.label}</span>
+                    </label>
+                  ))}
                 </div>
               </div>
 

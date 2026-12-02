@@ -255,3 +255,11 @@
   background: #e2e3e5;
   color: #41464b;
 }
+
+/* Dòng phụ dưới tên tour: điểm đến · quốc gia */
+.tour-name-sub {
+  margin-top: 4px;
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: #6b7280;
+}

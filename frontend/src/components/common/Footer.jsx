@@ -27,8 +27,8 @@ const Footer = () => {
             <h4>Khám phá</h4>
             <Link to="/">Trang chủ</Link>
             <Link to="/search">Tìm kiếm tour</Link>
-            <Link to="/search?q=Vi%E1%BB%87t%20Nam">Tour trong nước</Link>
-            <Link to="/search?q=Ch%C3%A2u%20%C3%82u">Tour ngoài nước</Link>
+            <Link to="/search?loai=trong-nuoc">Tour trong nước</Link>
+            <Link to="/search?loai=ngoai-nuoc">Tour ngoài nước</Link>
           </div>
 
           {/* Cột 3: Hỗ trợ & Chính sách */}

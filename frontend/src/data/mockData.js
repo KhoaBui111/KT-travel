@@ -267,39 +267,6 @@ export const transactions = [
   }
 ];
 
-// Dữ liệu dropdown menu cho tour
-export const tourMenuData = {
-  domestic: {
-    label: 'Tour trong nước',
-    regions: [
-      {
-        name: 'MIỀN TRUNG',
-        destinations: ['Thanh Hóa', 'Đà Nẵng', 'Hội An', 'Huế']
-      },
-      {
-        name: 'MIỀN NAM',
-        destinations: ['Phú Quốc', 'Đà Lạt', 'Nha Trang']
-      },
-      {
-        name: 'MIỀN BẮC',
-        destinations: ['Hà Giang', 'Sapa', 'Ninh Bình']
-      }
-    ]
-  },
-  international: {
-    label: 'Tour ngoài nước',
-    regions: [
-      {
-        name: 'CHÂU ÂU',
-        destinations: ['Pháp', 'Đức', 'Thụy Sĩ', 'Tây Ban Nha', 'Bồ Đào Nha']
-      },
-      {
-        name: 'CHÂU Á',
-        destinations: ['Nhật Bản', 'Hàn Quốc', 'Thái Lan']
-      }
-    ]
-  }
-};
 
 // Dữ liệu thống kê Dashboard
 export const dashboardStats = {
