@@ -32,6 +32,19 @@ const removeAccents = (str) => {
     .trim();
 };
 
+// So khớp từ khoá:
+//  - Khách gõ CÓ DẤU ("Nhật") -> so đúng dấu, để không khớp nhầm "nhất", "nhặt"...
+//  - Khách gõ KHÔNG DẤU ("nhat", "ha giang") -> bỏ dấu cả 2 bên, tìm được hết
+const coDau = (str) => removeAccents(str) !== str.toLowerCase().trim();
+const taoBoKhop = (keyword) => {
+  if (coDau(keyword)) {
+    const k = keyword.normalize('NFC').toLowerCase().trim();
+    return (text) => Boolean(text) && text.normalize('NFC').toLowerCase().includes(k);
+  }
+  const k = removeAccents(keyword);
+  return (text) => Boolean(text) && removeAccents(text).includes(k);
+};
+
 /**
  * SearchPage Component - Trang tìm kiếm tour du lịch với bộ lọc nâng cao
  * - Cột trái: Sidebar bộ lọc (Giá, Phương tiện, Thời lượng)
@@ -138,18 +151,11 @@ const SearchPage = () => {
 
     // 1. Lọc theo từ khóa (Tên tour, quốc gia, khu vực, mô tả, điểm đến)
     if (keyword) {
-      const normalizedKeyword = removeAccents(keyword);
-      result = result.filter((tour) => {
-        const nameMatch = removeAccents(tour.name).includes(normalizedKeyword);
-        const countryMatch = removeAccents(tour.country).includes(normalizedKeyword);
-        const continentMatch = tour.continent ? removeAccents(tour.continent).includes(normalizedKeyword) : false;
-        const departureMatch = removeAccents(tour.departure).includes(normalizedKeyword);
-        const destinationMatch = tour.destination ? removeAccents(tour.destination).includes(normalizedKeyword) : false;
-        const descMatch = tour.description ? removeAccents(tour.description).includes(normalizedKeyword) : false;
-        const highlightsMatch = tour.highlights ? tour.highlights.some(h => removeAccents(h).includes(normalizedKeyword)) : false;
-
-        return nameMatch || countryMatch || destinationMatch || continentMatch || departureMatch || descMatch || highlightsMatch;
-      });
+      const khop = taoBoKhop(keyword);
+      result = result.filter((tour) =>
+        [tour.name, tour.country, tour.destination, tour.continent, tour.departure, tour.moTaGoc]
+          .some(khop) || (tour.highlights || []).some(khop)
+      );
     }
 
     // 2. Lọc theo khoảng giá
@@ -220,11 +226,12 @@ const SearchPage = () => {
   ];
 
   // Cấu hình danh sách options phương tiện
+  // Lấy từ chính các tour đang có (không ghi cứng) -> bấm hãng nào cũng ra đúng tour
   const airlineOptions = [
     { value: 'all', label: 'Tất cả phương tiện' },
-    { value: 'Vietnam Airlines', label: 'Vietnam Airlines' },
-    { value: 'VietJet', label: 'VietJet' },
-    { value: 'Xe khách', label: 'Xe khách' }
+    ...[...new Set(tours.map((t) => t.airline).filter((a) => a && a !== 'Đang cập nhật'))]
+      .sort((a, b) => a.localeCompare(b, 'vi'))
+      .map((a) => ({ value: a, label: a })),
   ];
 
   // Cấu hình danh sách options thời lượng

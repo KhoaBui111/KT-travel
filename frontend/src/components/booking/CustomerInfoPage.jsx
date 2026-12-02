@@ -3,6 +3,7 @@ import { useNavigate, useLocation, Navigate } from 'react-router-dom';
 import Header from '../common/Header';
 import Stepper from '../common/Stepper';
 import { buildBookingPayload, quoteBooking, getAgeGroups } from '../../services/bookingService';
+import { getMe } from '../../services/authService';
 import './CustomerInfoPage.css';
 
 /**
@@ -64,6 +65,14 @@ const CustomerInfoPage = () => {
 
   useEffect(() => {
     getAgeGroups().then(setCacNhom).catch(() => {}); // lỗi mạng -> giữ quy tắc mặc định
+    // Điền sẵn SĐT (và họ tên) đã khai lúc đăng ký; ô nào khách đã gõ thì giữ nguyên
+    getMe()
+      .then((tk) => setFormData((prev) => ({
+        ...prev,
+        fullName: prev.fullName || tk.ho_ten || '',
+        phone: prev.phone || tk.so_dien_thoai || '',
+      })))
+      .catch(() => {}); // chưa đăng nhập / lỗi mạng -> khách tự nhập
   }, []);
 
   // Vào thẳng URL mà không qua trang chi tiết tour -> quay về trang chủ

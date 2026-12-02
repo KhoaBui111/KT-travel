@@ -85,6 +85,7 @@ export const toPublicTour = (t) => {
     dates: departures.map((d) => formatDate(d.date)), // dates[i] luôn khớp departures[i]
     departures,
     description: t.description || 'Lịch trình chi tiết đang được cập nhật.',
+    moTaGoc: t.description || '', // mô tả thật (không có câu mặc định) -> dùng để tìm kiếm
     highlights: t.highlights || [],
   };
 };
