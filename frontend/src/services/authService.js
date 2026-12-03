@@ -139,10 +139,6 @@ export const updateUser = (id, thayDoi) =>
 export const resetUserPassword = (id) =>
   adminRequest(`/auth/users/${id}/reset-password/`, { method: 'POST' });
 
-// XOÁ VĨNH VIỄN (chỉ khách chưa có đơn). xacNhan = gõ lại đúng email của tài khoản
-export const deleteUser = (id, xacNhan) =>
-  adminRequest(`/auth/users/${id}/`, { method: 'DELETE', body: { xac_nhan: xacNhan } });
-
 // Thông tin tài khoản đang đăng nhập: { ma_tk, email, ho_ten, so_dien_thoai, vai_tro, ... }
 export const getMe = () => adminRequest('/auth/me/');
 
