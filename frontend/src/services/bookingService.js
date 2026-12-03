@@ -120,6 +120,16 @@ export const confirmPayment = (id, maGiaoDich) =>
 export const completeBooking = (id) =>
   request(`/bookings/${id}/complete/`, { method: 'POST' });
 
+// Admin xác nhận đã hoàn tiền cho khách sau khi huỷ đơn
+export const confirmRefund = (id, { phuong_thuc, ma_giao_dich }) =>
+  request(`/bookings/${id}/refund/`, {
+    method: 'POST',
+    body: {
+      phuong_thuc,
+      ma_giao_dich: (ma_giao_dich || '').trim(),
+    },
+  });
+
 // Thống kê doanh thu (admin). Không truyền tu/den -> 12 tháng gần nhất
 export const getStats = (loc = {}) => {
   const qs = new URLSearchParams(Object.entries(loc).filter(([, v]) => v)).toString();

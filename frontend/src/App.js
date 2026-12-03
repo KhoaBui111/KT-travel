@@ -28,6 +28,7 @@ import AddTourPage from './components/admin/AddTourPage';
 import CustomerTourPage from './components/admin/CustomerTourPage';
 import PermissionPage from './components/admin/PermissionPage';
 import CustomerDetailPage from './components/admin/CustomerDetailPage';
+import StaffPage from './components/admin/StaffPage';
 
 // Route Guard & Common
 import AdminProtectedRoute from './components/common/AdminProtectedRoute';
@@ -125,6 +126,14 @@ function App() {
           element={
             <AdminProtectedRoute>
               <CustomerDetailPage />
+            </AdminProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/admin/staff" 
+          element={
+            <AdminProtectedRoute>
+              <StaffPage />
             </AdminProtectedRoute>
           } 
         />

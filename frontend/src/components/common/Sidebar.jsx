@@ -44,6 +44,12 @@ const Sidebar = () => {
       isActive: currentPath.startsWith('/admin/tours')
     },
     { 
+      key: 'staff', 
+      label: 'Quản lý Nhân viên', 
+      path: '/admin/staff',
+      isActive: currentPath.startsWith('/admin/staff')
+    },
+    { 
       key: 'customer-tours', 
       label: 'Quản lý đơn đặt', 
       path: '/admin/customer-tours',

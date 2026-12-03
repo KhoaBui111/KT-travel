@@ -280,6 +280,113 @@
   opacity: 0.85;
 }
 
+/* Lịch khởi hành chi tiết (ngày + giờ/điểm tập trung + phân công) */
+.departure-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.departure-card {
+  background: #fafafa;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 14px;
+}
+
+.departure-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.departure-card-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.departure-date-badge {
+  background: #eef5ff;
+  color: var(--primary-blue);
+  font-size: 14px;
+  font-weight: 700;
+  padding: 4px 12px;
+  border-radius: 999px;
+}
+
+.departure-seats-meta {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.departure-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-dep-staff {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--primary-blue);
+  background: #fff;
+  color: var(--primary-blue);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.btn-dep-staff.active,
+.btn-dep-staff:hover {
+  background: var(--primary-blue);
+  color: #fff;
+}
+
+.btn-dep-remove {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-dep-remove:hover {
+  background: #fee2e2;
+}
+
+.departure-card-fields {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  gap: 12px;
+}
+
+.dep-field label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #555;
+  margin-bottom: 4px;
+}
+
+.dep-field .form-input {
+  padding: 9px 12px;
+}
+
 /* ===== RESPONSIVE ===== */
 @media (max-width: 768px) {
   .add-tour-form {
@@ -289,6 +396,10 @@
   .form-row {
     grid-template-columns: 1fr;
     gap: 0;
+  }
+
+  .departure-card-fields {
+    grid-template-columns: 1fr;
   }
 }
 
