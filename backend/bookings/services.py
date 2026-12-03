@@ -215,17 +215,14 @@ def tinh_phi_huy(don, hom_nay=None):
 
 
 @transaction.atomic
-def huy_don(ma_don, ly_do, hom_nay=None):
-    """Huỷ đơn + trả chỗ. Khoá dòng đơn để không bị huỷ 2 lần cùng lúc."""
-    don = DonDatTour.objects.select_for_update().select_related("lich_khoi_hanh").get(pk=ma_don)
-    phi = tinh_phi_huy(don, hom_nay)
+def _huy_va_tra_cho(don, ly_do, phi_huy, so_tien_hoan):
     so_cho = don.hanh_khach.filter(nhom__chiem_cho=True).count()
 
     don.trang_thai = DonDatTour.TrangThai.DA_HUY
     don.ngay_huy = timezone.now()
     don.ly_do_huy = ly_do or None
-    don.phi_huy = phi["phi_huy"]
-    don.so_tien_hoan = phi["so_tien_hoan"]
+    don.phi_huy = phi_huy
+    don.so_tien_hoan = so_tien_hoan
     don.save(update_fields=["trang_thai", "ngay_huy", "ly_do_huy", "phi_huy", "so_tien_hoan"])
     LichKhoiHanh.objects.filter(pk=don.lich_khoi_hanh_id).update(
         so_cho_da_dat=F("so_cho_da_dat") - so_cho
@@ -235,19 +232,35 @@ def huy_don(ma_don, ly_do, hom_nay=None):
     return don
 
 
+@transaction.atomic
+def huy_don(ma_don, ly_do, hom_nay=None):
+    """Huỷ đơn + trả chỗ. Khoá dòng đơn để không bị huỷ 2 lần cùng lúc."""
+    don = DonDatTour.objects.select_for_update().select_related("lich_khoi_hanh").get(pk=ma_don)
+    phi = tinh_phi_huy(don, hom_nay)
+    return _huy_va_tra_cho(don, ly_do, phi["phi_huy"], phi["so_tien_hoan"])
+
+
+@transaction.atomic
+def _tu_huy_don_het_han(ma_don, han_kiem_tra):
+    don = DonDatTour.objects.select_for_update().filter(
+        pk=ma_don,
+        trang_thai=DonDatTour.TrangThai.CHO_THANH_TOAN,
+        han_giu_cho__lt=han_kiem_tra,
+    ).first()
+    if don is None:
+        return False
+    _huy_va_tra_cho(don, "Quá hạn giữ chỗ - hệ thống tự huỷ", Decimal(0), Decimal(0))
+    return True
+
+
 def huy_don_qua_han():
     """Tự huỷ các đơn chưa thanh toán đã quá hạn giữ chỗ -> nhả chỗ. Trả về số đơn đã huỷ."""
+    han_kiem_tra = timezone.now()
     het_han = DonDatTour.objects.filter(
-        trang_thai=DonDatTour.TrangThai.CHO_THANH_TOAN, han_giu_cho__lt=timezone.now()
+        trang_thai=DonDatTour.TrangThai.CHO_THANH_TOAN,
+        han_giu_cho__lt=han_kiem_tra,
     ).values_list("pk", flat=True)
-    dem = 0
-    for ma_don in list(het_han):
-        try:
-            huy_don(ma_don, "Quá hạn giữ chỗ - hệ thống tự huỷ")
-            dem += 1
-        except ValidationError:
-            pass  # đơn vừa được thanh toán/huỷ bởi request khác, hoặc tour đã khởi hành
-    return dem
+    return sum(_tu_huy_don_het_han(ma_don, han_kiem_tra) for ma_don in het_han)
 
 
 # ---------------------------------------------------------------------------
@@ -321,9 +334,17 @@ def xac_nhan_da_hoan(ma_don, nguoi_xu_ly, phuong_thuc, ma_giao_dich=None):
     if hoan_tien.trang_thai == HoanTien.TrangThai.DA_HOAN:
         raise ValidationError({"detail": "Đơn này đã được hoàn tiền rồi."})
 
+    ma_giao_dich = (ma_giao_dich or "").strip() or None
+    if ma_giao_dich and HoanTien.objects.filter(ma_giao_dich=ma_giao_dich).exclude(
+        pk=hoan_tien.pk
+    ).exists():
+        raise ValidationError({
+            "ma_giao_dich": "Mã giao dịch này đã được dùng cho khoản hoàn tiền khác."
+        })
+
     hoan_tien.trang_thai = HoanTien.TrangThai.DA_HOAN
     hoan_tien.phuong_thuc = phuong_thuc
-    hoan_tien.ma_giao_dich = (ma_giao_dich or "").strip() or None
+    hoan_tien.ma_giao_dich = ma_giao_dich
     hoan_tien.ngay_hoan = timezone.now()
     hoan_tien.nguoi_xu_ly = nguoi_xu_ly
     hoan_tien.save()
@@ -335,10 +356,15 @@ def xac_nhan_da_hoan(ma_don, nguoi_xu_ly, phuong_thuc, ma_giao_dich=None):
 
 
 def da_den_luc_hien_nhan_vien(lich_khoi_hanh, hom_nay=None):
-    """Còn <= SO_NGAY_HIEN_NHAN_VIEN ngày trước khởi hành thì khách mới thấy nhân viên."""
+    """Hiện nhân viên trong ngưỡng trước chuyến hoặc trong khoảng ngày đi - ngày về."""
     hom_nay = hom_nay or timezone.localdate()
     so_ngay_con_lai = (lich_khoi_hanh.ngay_khoi_hanh - hom_nay).days
-    return so_ngay_con_lai <= ThamSo.lay_so("SO_NGAY_HIEN_NHAN_VIEN", 3)
+    so_ngay_hien = ThamSo.lay_so("SO_NGAY_HIEN_NHAN_VIEN", 3)
+    if not 0 <= so_ngay_hien <= 14:
+        so_ngay_hien = 3
+    trong_nguong = 0 <= so_ngay_con_lai <= so_ngay_hien
+    dang_trong_chuyen = lich_khoi_hanh.ngay_khoi_hanh <= hom_nay <= lich_khoi_hanh.ngay_ket_thuc
+    return trong_nguong or dang_trong_chuyen
 
 
 def nhan_vien_cho_khach(lich_khoi_hanh, hom_nay=None):

@@ -148,6 +148,8 @@ class DonDatTourSerializer(serializers.ModelSerializer):
         ).first()
 
     def get_nhan_vien(self, obj):
+        if obj.trang_thai == DonDatTour.TrangThai.DA_HUY:
+            return []
         return [{"vai_tro": pc.vai_tro, "vai_tro_hien_thi": pc.get_vai_tro_display(),
                  "ten": pc.nhan_vien.ten_nv, "so_dien_thoai": pc.nhan_vien.so_dien_thoai}
                 for pc in services.nhan_vien_cho_khach(obj.lich_khoi_hanh)]
