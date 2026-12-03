@@ -3,8 +3,10 @@ from datetime import timedelta
 
 from rest_framework import serializers
 
-from .models import DanhGia, DonDatTour, HanhKhach, ThamSo, ThanhToan
+from tours.models import NhanVien, PhanCong
+
 from . import services
+from .models import DanhGia, DonDatTour, HanhKhach, ThamSo, ThanhToan
 
 
 class HanhKhachVaoSerializer(serializers.Serializer):
@@ -128,7 +130,9 @@ class DonDatTourSerializer(serializers.ModelSerializer):
     ngay_hien_nhan_vien = serializers.SerializerMethodField()
     hoan_tien = serializers.SerializerMethodField()
     lich_trinh = serializers.SerializerMethodField()
-    can_mang_theo = serializers.CharField(source="lich_khoi_hanh.tour.can_mang_theo", allow_null=True)
+    can_mang_theo = serializers.CharField(
+        source="lich_khoi_hanh.tour.can_mang_theo", allow_null=True
+    )
 
     def get_danh_gia(self, obj):
         dg = getattr(obj, "danh_gia", None)  # OneToOne: chưa đánh giá -> không có thuộc tính
@@ -139,7 +143,9 @@ class DonDatTourSerializer(serializers.ModelSerializer):
         return f"{tour.so_ngay} ngày {tour.so_dem} đêm"
 
     def get_hotline(self, obj):
-        return ThamSo.objects.filter(ten_tham_so="HOTLINE").values_list("gia_tri", flat=True).first()
+        return ThamSo.objects.filter(ten_tham_so="HOTLINE").values_list(
+            "gia_tri", flat=True
+        ).first()
 
     def get_nhan_vien(self, obj):
         return [{"vai_tro": pc.vai_tro, "vai_tro_hien_thi": pc.get_vai_tro_display(),
@@ -185,6 +191,23 @@ class HuyDonSerializer(serializers.Serializer):
 class XacNhanHoanTienSerializer(serializers.Serializer):
     phuong_thuc = serializers.ChoiceField(choices=["CHUYEN_KHOAN", "VNPAY", "TIEN_MAT"])
     ma_giao_dich = serializers.CharField(max_length=100, required=False, allow_blank=True)
+
+
+class TraCuuDonSerializer(serializers.Serializer):
+    ma_don = serializers.IntegerField(min_value=1)
+    so_dien_thoai = serializers.CharField(max_length=30)
+
+
+class NhanVienSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = NhanVien
+        fields = ["ma_nv", "ten_nv", "so_dien_thoai", "trang_thai"]
+        read_only_fields = ["ma_nv"]
+
+
+class PhanCongSerializer(serializers.Serializer):
+    ma_nv = serializers.IntegerField(min_value=1)
+    vai_tro = serializers.ChoiceField(choices=PhanCong.VaiTro.choices)
 
 
 class XacNhanThanhToanSerializer(serializers.Serializer):

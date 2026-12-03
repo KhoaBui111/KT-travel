@@ -550,6 +550,129 @@ class HoanTienTest(DatTourBase):
             services.xac_nhan_da_hoan(ma_don_mien_phi, self.admin, "TIEN_MAT")
 
 
+class APIThongTinChuyenDiTest(DatTourBase):
+    def setUp(self):
+        super().setUp()
+        self.admin, self.admin_auth = dang_nhap("admin@kt.vn", "QUAN_TRI")
+
+    def phan_cong_url(self):
+        return f"/api/tours/departures/{self.lkh.ma_lkh}/staff/"
+
+    def tao_don_cho_hoan(self):
+        response = self.client.post(
+            self.url, self.du_lieu(30), format="json", **self.auth
+        )
+        don_id = response.data["id"]
+        DonDatTour.objects.filter(pk=don_id).update(trang_thai="DA_XAC_NHAN")
+        services.huy_don(don_id, "Đổi kế hoạch")
+        return don_id
+
+    def test_khach_khong_duoc_quan_ly_nhan_vien_phan_cong_hoac_hoan_tien(self):
+        staff = self.client.get("/api/staff/", **self.auth)
+        create_staff = self.client.post(
+            "/api/staff/",
+            {"ten_nv": "Nhân viên thử", "so_dien_thoai": "0901000001"},
+            format="json",
+            **self.auth,
+        )
+        assignments = self.client.get(self.phan_cong_url(), **self.auth)
+        create_assignment = self.client.post(
+            self.phan_cong_url(),
+            {"ma_nv": 1, "vai_tro": "HUONG_DAN_VIEN"},
+            format="json",
+            **self.auth,
+        )
+        refund = self.client.post(
+            f"/api/bookings/{self.tao_don_cho_hoan()}/refund/",
+            {"phuong_thuc": "TIEN_MAT"},
+            format="json",
+            **self.auth,
+        )
+        self.assertEqual(staff.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(create_staff.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(assignments.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(create_assignment.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(refund.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_phan_cong_trung_va_nhan_vien_nghi_viec_tra_400(self):
+        nhan_vien = NhanVien.objects.create(
+            ten_nv="Nhân viên đang làm", so_dien_thoai="0901000001"
+        )
+        payload = {"ma_nv": nhan_vien.pk, "vai_tro": "HUONG_DAN_VIEN"}
+        first = self.client.post(
+            self.phan_cong_url(), payload, format="json", **self.admin_auth
+        )
+        duplicate = self.client.post(
+            self.phan_cong_url(), payload, format="json", **self.admin_auth
+        )
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(duplicate.status_code, status.HTTP_400_BAD_REQUEST)
+
+        da_nghi = NhanVien.objects.create(
+            ten_nv="Nhân viên nghỉ", so_dien_thoai="0901000002",
+            trang_thai=NhanVien.TrangThai.NGHI_VIEC,
+        )
+        payload["ma_nv"] = da_nghi.pk
+        response = self.client.post(
+            self.phan_cong_url(), payload, format="json", **self.admin_auth
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_khong_cho_xoa_nhan_vien(self):
+        nhan_vien = NhanVien.objects.create(
+            ten_nv="Nhân viên thử", so_dien_thoai="0901000001"
+        )
+        response = self.client.delete(
+            f"/api/staff/{nhan_vien.pk}/", **self.admin_auth
+        )
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+    def test_api_xac_nhan_hoan_tien_mot_lan(self):
+        don_id = self.tao_don_cho_hoan()
+        url = f"/api/bookings/{don_id}/refund/"
+        payload = {"phuong_thuc": "CHUYEN_KHOAN", "ma_giao_dich": "FT123"}
+        first = self.client.post(url, payload, format="json", **self.admin_auth)
+        second = self.client.post(url, payload, format="json", **self.admin_auth)
+        self.assertEqual(first.status_code, status.HTTP_200_OK, first.data)
+        self.assertEqual(first.data["trang_thai"], HoanTien.TrangThai.DA_HOAN)
+        self.assertEqual(second.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_tra_cuu_don_an_email_va_tra_404_chung(self):
+        booking = self.client.post(
+            self.url, self.du_lieu(30), format="json", **self.auth
+        )
+        url = f"{self.url}lookup/"
+        correct = self.client.post(
+            url,
+            {"ma_don": booking.data["id"], "so_dien_thoai": "0909 123 456"},
+            format="json",
+        )
+        wrong_phone = self.client.post(
+            url,
+            {"ma_don": booking.data["id"], "so_dien_thoai": "0911 222 333"},
+            format="json",
+        )
+        wrong_id = self.client.post(
+            url,
+            {"ma_don": 999999, "so_dien_thoai": "0909 123 456"},
+            format="json",
+        )
+        self.assertEqual(correct.status_code, status.HTTP_200_OK, correct.data)
+        self.assertNotIn("email_tai_khoan", correct.data)
+        self.assertEqual(wrong_phone.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(wrong_id.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(wrong_phone.data, wrong_id.data)
+
+    def test_tra_cuu_tu_choi_sdt_duoi_9_chu_so_bang_404_chung(self):
+        response = self.client.post(
+            f"{self.url}lookup/",
+            {"ma_don": 999999, "so_dien_thoai": "---"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(response.data, {"detail": "Không tìm thấy đơn phù hợp."})
+
+
 class NhanVienChoKhachTest(DatTourBase):
     """Khách chỉ thấy nhân viên đi tour khi còn <= SO_NGAY_HIEN_NHAN_VIEN ngày (mặc định 3)."""
 

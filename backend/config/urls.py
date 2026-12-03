@@ -14,7 +14,15 @@ urlpatterns = [
     path("api/bookings/", include("bookings.urls")),
     path("api/staff/", QuanLyNhanVienView.as_view(), name="staff"),
     path("api/staff/<int:pk>/", QuanLyNhanVienView.as_view(), name="staff-detail"),
-    path("api/tours/departures/<int:ma_lkh>/staff/", PhanCongView.as_view(), name="departure-staff"),
-    path("api/tours/departures/<int:ma_lkh>/staff/<int:ma_phan_cong>/", PhanCongView.as_view(), name="departure-staff-detail"),
+    path(
+        "api/tours/departures/<int:ma_lkh>/staff/",
+        PhanCongView.as_view(),
+        name="departure-staff",
+    ),
+    path(
+        "api/tours/departures/<int:ma_lkh>/staff/<int:ma_phan_cong>/",
+        PhanCongView.as_view(),
+        name="departure-staff-detail",
+    ),
     path("api/", include(router.urls)),
 ]

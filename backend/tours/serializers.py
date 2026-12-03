@@ -102,9 +102,15 @@ class TourSerializer(serializers.ModelSerializer):
         help_text="Số chỗ cho các ngày khởi hành MỚI thêm (mặc định 30).",
     )
     departures = LichKhoiHanhSerializer(many=True, required=False, source="lich_khoi_hanh")
-    includes = serializers.CharField(source="bao_gom", required=False, allow_blank=True, allow_null=True)
-    excludes = serializers.CharField(source="khong_bao_gom", required=False, allow_blank=True, allow_null=True)
-    what_to_bring = serializers.CharField(source="can_mang_theo", required=False, allow_blank=True, allow_null=True)
+    includes = serializers.CharField(
+        source="bao_gom", required=False, allow_blank=True, allow_null=True
+    )
+    excludes = serializers.CharField(
+        source="khong_bao_gom", required=False, allow_blank=True, allow_null=True
+    )
+    what_to_bring = serializers.CharField(
+        source="can_mang_theo", required=False, allow_blank=True, allow_null=True
+    )
     notes = serializers.CharField(source="luu_y", required=False, allow_blank=True, allow_null=True)
     itinerary = LichTrinhItemSerializer(many=True, required=False, write_only=True)
 
@@ -222,7 +228,9 @@ class TourSerializer(serializers.ModelSerializer):
                 continue
             updated = LichKhoiHanh.objects.filter(tour=tour, ma_lkh=ma_lkh).update(**item)
             if not updated:
-                raise serializers.ValidationError({"departures": f"Không tìm thấy đợt khởi hành {ma_lkh}."})
+                raise serializers.ValidationError(
+                    {"departures": f"Không tìm thấy đợt khởi hành {ma_lkh}."}
+                )
 
     def _dong_bo_ngay(self, tour, ngay_moi, so_cho):
         """Thêm ngày mới, xoá ngày bị bỏ (nếu chưa ai đặt), cập nhật ngày kết thúc."""

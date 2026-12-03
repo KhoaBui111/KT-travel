@@ -3,7 +3,7 @@ import re
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Q
-from rest_framework import exceptions, generics, serializers, status
+from rest_framework import exceptions, generics, status
 from rest_framework.response import Response
 from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
@@ -19,9 +19,12 @@ from .serializers import (
     DatTourSerializer,
     DonDatTourSerializer,
     HuyDonSerializer,
+    NhanVienSerializer,
+    PhanCongSerializer,
+    ThongKeSerializer,
+    TraCuuDonSerializer,
     XacNhanHoanTienSerializer,
     XacNhanThanhToanSerializer,
-    ThongKeSerializer,
 )
 
 
@@ -30,11 +33,6 @@ class TraCuuDonThrottle(SimpleRateThrottle):
 
     def get_cache_key(self, request, view):
         return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
-
-
-class TraCuuDonSerializer(serializers.Serializer):
-    ma_don = serializers.IntegerField(min_value=1)
-    so_dien_thoai = serializers.CharField(max_length=30)
 
 
 class TraCuuDonView(APIView):
@@ -46,21 +44,16 @@ class TraCuuDonView(APIView):
         s = TraCuuDonSerializer(data=request.data)
         s.is_valid(raise_exception=True)
         so_dt = re.sub(r"\D", "", s.validated_data["so_dien_thoai"])
-        don = DonDatTour.objects.select_related("lich_khoi_hanh__tour", "tai_khoan").prefetch_related(
+        don = DonDatTour.objects.select_related(
+            "lich_khoi_hanh__tour", "tai_khoan"
+        ).prefetch_related(
             "hanh_khach__nhom", "thanh_toan", "lich_khoi_hanh__tour__lich_trinh"
         ).filter(pk=s.validated_data["ma_don"]).first()
-        if not don or re.sub(r"\D", "", don.sdt_lien_he) != so_dt:
+        if len(so_dt) < 9 or not don or re.sub(r"\D", "", don.sdt_lien_he) != so_dt:
             return Response({"detail": "Không tìm thấy đơn phù hợp."}, status=404)
         data = DonDatTourSerializer(don).data
         data.pop("email_tai_khoan", None)
         return Response(data)
-
-
-class NhanVienSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = NhanVien
-        fields = ["ma_nv", "ten_nv", "so_dien_thoai", "trang_thai"]
-        read_only_fields = ["ma_nv"]
 
 
 class QuanLyNhanVienView(APIView):
@@ -82,11 +75,6 @@ class QuanLyNhanVienView(APIView):
         return Response(NhanVienSerializer(s.save()).data)
 
 
-class PhanCongSerializer(serializers.Serializer):
-    ma_nv = serializers.IntegerField(min_value=1)
-    vai_tro = serializers.ChoiceField(choices=PhanCong.VaiTro.choices)
-
-
 class PhanCongView(APIView):
     authentication_classes = [TokenTaiKhoan]
     permission_classes = [DaDangNhap, LaQuanTri]
@@ -94,8 +82,15 @@ class PhanCongView(APIView):
     def get(self, request, ma_lkh):
         lkh = generics.get_object_or_404(LichKhoiHanh, pk=ma_lkh)
         rows = PhanCong.objects.filter(lich_khoi_hanh=lkh).select_related("nhan_vien")
-        return Response([{"ma_phan_cong": p.pk, "ma_nv": p.nhan_vien_id, "ten": p.nhan_vien.ten_nv,
-                          "vai_tro": p.vai_tro} for p in rows])
+        return Response([
+            {
+                "ma_phan_cong": p.pk,
+                "ma_nv": p.nhan_vien_id,
+                "ten": p.nhan_vien.ten_nv,
+                "vai_tro": p.vai_tro,
+            }
+            for p in rows
+        ])
 
     def post(self, request, ma_lkh):
         lkh = generics.get_object_or_404(LichKhoiHanh, pk=ma_lkh)
@@ -106,8 +101,11 @@ class PhanCongView(APIView):
             return Response({"detail": "Không thể phân công nhân viên đã nghỉ việc."}, status=400)
         try:
             with transaction.atomic():
-                pc = PhanCong.objects.create(lich_khoi_hanh=lkh, nhan_vien=nv,
-                                             vai_tro=s.validated_data["vai_tro"])
+                pc = PhanCong.objects.create(
+                    lich_khoi_hanh=lkh,
+                    nhan_vien=nv,
+                    vai_tro=s.validated_data["vai_tro"],
+                )
         except IntegrityError:
             return Response({"detail": "Nhân viên đã được phân công trong chuyến này."}, status=400)
         return Response({"ma_phan_cong": pc.pk, "ma_nv": nv.pk, "vai_tro": pc.vai_tro}, status=201)
@@ -125,13 +123,16 @@ class XacNhanHoanTienView(APIView):
     def post(self, request, pk):
         s = XacNhanHoanTienSerializer(data=request.data)
         s.is_valid(raise_exception=True)
-        try:
-            hoan = services.xac_nhan_da_hoan(pk, request.user, **s.validated_data)
-        except exceptions.ValidationError:
-            raise
-        return Response({"so_tien": int(hoan.so_tien), "trang_thai": hoan.trang_thai,
-                         "phuong_thuc": hoan.phuong_thuc, "ma_giao_dich": hoan.ma_giao_dich,
-                         "ngay_hoan": hoan.ngay_hoan})
+        hoan = services.xac_nhan_da_hoan(pk, request.user, **s.validated_data)
+        return Response(
+            {
+                "so_tien": int(hoan.so_tien),
+                "trang_thai": hoan.trang_thai,
+                "phuong_thuc": hoan.phuong_thuc,
+                "ma_giao_dich": hoan.ma_giao_dich,
+                "ngay_hoan": hoan.ngay_hoan,
+            }
+        )
 
 
 class BaoGiaView(APIView):
