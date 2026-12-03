@@ -207,6 +207,28 @@ class HuyDonAPITest(DatTourBase):
         self.assertEqual(don.trang_thai, "DA_HUY")
         self.assertIn("Quá hạn", don.ly_do_huy)
 
+    def test_tu_huy_don_qua_han_khi_ngay_khoi_hanh_la_hom_nay(self):
+        ma_don = self.dat(30, 25)
+        hom_nay = timezone.localdate()
+        luc_nay = timezone.now()
+        LichKhoiHanh.objects.filter(pk=self.lkh.pk).update(
+            ngay_khoi_hanh=hom_nay,
+            ngay_ket_thuc=hom_nay + timedelta(days=2),
+        )
+        DonDatTour.objects.filter(pk=ma_don).update(
+            han_giu_cho=luc_nay - timedelta(minutes=1)
+        )
+
+        self.assertEqual(services.huy_don_qua_han(), 1)
+
+        don = DonDatTour.objects.get(pk=ma_don)
+        self.lkh.refresh_from_db()
+        self.assertEqual(don.trang_thai, DonDatTour.TrangThai.DA_HUY)
+        self.assertEqual(don.phi_huy, 0)
+        self.assertEqual(don.so_tien_hoan, 0)
+        self.assertEqual(self.lkh.so_cho_da_dat, 0)
+        self.assertFalse(HoanTien.objects.filter(don_id=ma_don).exists())
+
 
 @override_settings(VNPAY_TMN_CODE="TESTCODE", VNPAY_HASH_SECRET="khoa-bi-mat-chi-de-test")
 class VNPayAPITest(DatTourBase):
@@ -549,6 +571,16 @@ class HoanTienTest(DatTourBase):
         with self.assertRaisesMessage(ValidationError, "không có khoản tiền"):
             services.xac_nhan_da_hoan(ma_don_mien_phi, self.admin, "TIEN_MAT")
 
+    def test_tu_choi_ma_giao_dich_da_dung_o_khoan_hoan_khac(self):
+        don_thu_nhat = self.dat_va_huy(da_thanh_toan=True)
+        don_thu_hai = self.dat_va_huy(da_thanh_toan=True)
+        services.xac_nhan_da_hoan(don_thu_nhat, self.admin, "CHUYEN_KHOAN", "FT-TRUNG")
+
+        with self.assertRaisesMessage(ValidationError, "đã được dùng cho khoản hoàn tiền khác"):
+            services.xac_nhan_da_hoan(
+                don_thu_hai, self.admin, "CHUYEN_KHOAN", "  FT-TRUNG  "
+            )
+
 
 class APIThongTinChuyenDiTest(DatTourBase):
     def setUp(self):
@@ -698,6 +730,56 @@ class NhanVienChoKhachTest(DatTourBase):
         )
         hom_nay = self.ngay_di - timedelta(days=7)
         self.assertEqual(len(services.nhan_vien_cho_khach(self.lkh, hom_nay)), 1)
+
+    def test_nguong_am_va_qua_14_dung_mac_dinh_3_ngay(self):
+        for gia_tri in ("-1", "999"):
+            with self.subTest(gia_tri=gia_tri):
+                ThamSo.objects.update_or_create(
+                    ten_tham_so="SO_NGAY_HIEN_NHAN_VIEN",
+                    defaults={"gia_tri": gia_tri},
+                )
+                self.assertEqual(
+                    len(services.nhan_vien_cho_khach(
+                        self.lkh, self.ngay_di - timedelta(days=3)
+                    )),
+                    1,
+                )
+                self.assertEqual(
+                    services.nhan_vien_cho_khach(
+                        self.lkh, self.ngay_di - timedelta(days=4)
+                    ),
+                    [],
+                )
+
+    def test_trong_chuyen_hien_nhan_vien_sau_ngay_ket_thuc_thi_an(self):
+        self.assertEqual(
+            len(services.nhan_vien_cho_khach(self.lkh, self.lkh.ngay_ket_thuc)), 1
+        )
+        self.assertEqual(
+            services.nhan_vien_cho_khach(
+                self.lkh, self.lkh.ngay_ket_thuc + timedelta(days=1)
+            ),
+            [],
+        )
+
+    def test_don_da_huy_khong_tra_ve_nhan_vien(self):
+        hom_nay = timezone.localdate()
+        ngay_di = hom_nay + timedelta(days=1)
+        LichKhoiHanh.objects.filter(pk=self.lkh.pk).update(
+            ngay_khoi_hanh=ngay_di,
+            ngay_ket_thuc=ngay_di + timedelta(days=2),
+        )
+        response = self.client.post(
+            self.url, self.du_lieu(30), format="json", **self.auth
+        )
+        don_id = response.data["id"]
+        services.huy_don(don_id, "Khách đổi kế hoạch")
+
+        detail = self.client.get(f"{self.url}{don_id}/", **self.auth)
+
+        self.assertEqual(detail.status_code, status.HTTP_200_OK, detail.data)
+        self.assertEqual(detail.data["trang_thai"], DonDatTour.TrangThai.DA_HUY)
+        self.assertEqual(detail.data["nhan_vien"], [])
 
     def test_mot_nhan_vien_khong_nhan_2_vai_tro_cung_chuyen(self):
         with self.assertRaises(IntegrityError), transaction.atomic():
