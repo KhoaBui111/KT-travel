@@ -4,6 +4,7 @@
    ============================================ */
 
 import { xuLyLoiXacThuc } from './session';
+import { chuanHoaLichTrinh } from '../utils/tripFormatters';
 
 const API_URL =
   process.env.REACT_APP_API_URL || 'https://kt-travel.onrender.com/api';
@@ -90,6 +91,11 @@ export const toPublicTour = (t) => {
     description: t.description || 'Lịch trình chi tiết đang được cập nhật.',
     moTaGoc: t.description || '', // mô tả thật (không có câu mặc định) -> dùng để tìm kiếm
     highlights: t.highlights || [],
+    includes: t.includes || '',
+    excludes: t.excludes || '',
+    what_to_bring: t.what_to_bring || '',
+    notes: t.notes || '',
+    itinerary: chuanHoaLichTrinh(t.itinerary),
   };
 };
 

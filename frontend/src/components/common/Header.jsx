@@ -193,6 +193,11 @@ const Header = ({ isLoggedIn, onLogout }) => {
               </button>
               {activeDrop === 'international' && renderTourMenu('international')}
             </div>
+
+            {/* Tra cứu đơn */}
+            <Link to="/tra-cuu-don" className="nav-link" onClick={closeAll}>
+              Tra cứu đơn
+            </Link>
           </nav>
 
           {/* Phần bên phải */}
@@ -259,6 +264,10 @@ const Header = ({ isLoggedIn, onLogout }) => {
                       <Link to="/history" className="dropdown-link user-link" onClick={closeAll}>
                         <FiShoppingCart className="user-link-icon" />
                         Đơn đặt tour
+                      </Link>
+                      <Link to="/tra-cuu-don" className="dropdown-link user-link" onClick={closeAll}>
+                        <FiSearch className="user-link-icon" />
+                        Tra cứu đơn
                       </Link>
                       <button 
                         type="button"

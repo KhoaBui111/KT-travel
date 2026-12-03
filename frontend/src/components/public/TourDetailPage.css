@@ -507,3 +507,38 @@
   color: #b45309;
   font-weight: 600;
 }
+
+/* Giờ & điểm tập trung của ngày đang chọn */
+.departure-meeting-box {
+  margin-top: 12px;
+  padding: 10px 14px;
+  background: #f0f7ff;
+  border-left: 3px solid var(--primary-blue);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.departure-meeting-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--primary-blue);
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.departure-meeting-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 0.88rem;
+  color: var(--text-dark);
+  line-height: 1.45;
+}
+
+.departure-meeting-row svg {
+  color: var(--primary-blue);
+  margin-top: 3px;
+  flex-shrink: 0;
+}

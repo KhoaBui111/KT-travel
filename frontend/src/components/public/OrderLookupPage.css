@@ -1,0 +1,141 @@
+/* ============================================
+   OrderLookupPage - Trang tra cứu đơn không cần đăng nhập
+   ============================================ */
+
+.order-lookup-page {
+  min-height: 100vh;
+  background: #f8f9fa;
+  padding-bottom: 48px;
+}
+
+.lookup-container {
+  padding-top: 32px;
+}
+
+.lookup-form-card {
+  background: #fff;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  padding: 28px 32px;
+  margin-bottom: 28px;
+  border: 1px solid #e5e7eb;
+}
+
+.lookup-title {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--dark-navy);
+  margin-bottom: 6px;
+}
+
+.lookup-subtitle {
+  font-size: 0.94rem;
+  color: var(--dark-gray);
+  margin-bottom: 20px;
+}
+
+.lookup-form {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr auto;
+  gap: 14px;
+  align-items: end;
+}
+
+.lookup-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lookup-field label {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--dark-navy);
+}
+
+.lookup-field input {
+  width: 100%;
+  padding: 11px 14px;
+  border: 1.5px solid var(--border-gray);
+  border-radius: var(--radius-md);
+  font-size: 0.95rem;
+  background: #fff;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.lookup-field input:focus {
+  border-color: var(--primary-blue);
+  box-shadow: 0 0 0 3px rgba(33, 150, 243, 0.12);
+}
+
+.lookup-submit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 24px;
+  background: var(--primary-blue);
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 700;
+  border-radius: var(--radius-md);
+  height: 45px;
+  transition: background 0.2s;
+  white-space: nowrap;
+}
+
+.lookup-submit-btn:hover:not(:disabled) {
+  background: #1976d2;
+}
+
+.lookup-submit-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.lookup-error {
+  margin-top: 16px;
+  padding: 11px 14px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: var(--radius-md);
+  color: #b91c1c;
+  font-size: 0.92rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lookup-result {
+  animation: fadeSlideUp 0.25s ease;
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 768px) {
+  .lookup-container {
+    padding-top: 20px;
+  }
+
+  .lookup-form-card {
+    padding: 20px 18px;
+  }
+
+  .lookup-form {
+    grid-template-columns: 1fr;
+  }
+
+  .lookup-submit-btn {
+    width: 100%;
+  }
+}

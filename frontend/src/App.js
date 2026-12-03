@@ -12,6 +12,7 @@ import SearchPage from './components/public/SearchPage';
 import TourDetailPage from './components/public/TourDetailPage';
 import TransactionHistoryPage from './components/public/TransactionHistoryPage';
 import TransactionDetailPage from './components/public/TransactionDetailPage';
+import OrderLookupPage from './components/public/OrderLookupPage';
 
 // Booking Pages
 import CustomerInfoPage from './components/booking/CustomerInfoPage';
@@ -61,6 +62,7 @@ function App() {
         <Route path="/tour/:id" element={<TourDetailPage />} />
         <Route path="/history" element={<TransactionHistoryPage />} />
         <Route path="/transaction/:id" element={<TransactionDetailPage />} />
+        <Route path="/tra-cuu-don" element={<OrderLookupPage />} />
 
         {/* ======= Booking Routes ======= */}
         <Route path="/booking/customer-info" element={<CustomerInfoPage />} />

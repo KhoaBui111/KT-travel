@@ -8,6 +8,8 @@ import { formatCurrency } from '../../data/mockData';
 import { getPublicTour, getTourReviews } from '../../services/tourService';
 import StarRating from '../common/StarRating';
 import { notify } from '../common/feedback';
+import TourTripInfo from './TourTripInfo';
+import { formatGio } from '../../utils/tripFormatters';
 import './TourDetailPage.css';
 
 /**
@@ -83,6 +85,8 @@ const TourDetailPage = () => {
 
   // Đợt khởi hành đang chọn (từ bảng lich_khoi_hanh) và số chỗ cần (em bé không chiếm chỗ)
   const departure = tour.departures[selectedDate];
+  const gioTapTrung = formatGio(departure?.meeting_time);
+  const diemTapTrung = departure?.meeting_point?.trim();
   const choCan = adults + children;
   const khongDatDuoc = !departure || departure.seats_left < choCan;
   // Giới hạn giống backend: đủ chỗ trống, tối đa 20 khách/đơn, mỗi em bé đi kèm 1 người lớn
@@ -231,6 +235,29 @@ const TourDetailPage = () => {
                   );
                 })}
               </div>
+              {departure && (gioTapTrung || diemTapTrung) && (
+                <div className="departure-meeting-box">
+                  <div className="departure-meeting-title">
+                    Thông tin tập trung ({tour.dates[selectedDate]})
+                  </div>
+                  {gioTapTrung && (
+                    <div className="departure-meeting-row">
+                      <FiClock size={14} />
+                      <span>
+                        Giờ tập trung: <strong>{gioTapTrung}</strong>
+                      </span>
+                    </div>
+                  )}
+                  {diemTapTrung && (
+                    <div className="departure-meeting-row">
+                      <FiMapPin size={14} />
+                      <span>
+                        Điểm tập trung: <strong>{diemTapTrung}</strong>
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
               {departure?.holiday && (
                 <p className="holiday-note">
                   🎉 Đợt này rơi vào dịp Lễ, Tết: phí huỷ theo chính sách Lễ, Tết
@@ -360,6 +387,9 @@ const TourDetailPage = () => {
             </div>
           )}
         </div>
+
+        {/* Lịch trình từng ngày, Bao gồm/Không bao gồm, Cần mang theo, Lưu ý */}
+        <TourTripInfo tour={tour} />
 
         {/* Đánh giá của khách */}
         <div className="tour-description-section">

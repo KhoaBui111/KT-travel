@@ -70,6 +70,14 @@ export const getMyBookings = (loc = {}) => {
 
 export const getBooking = (id) => request(`/bookings/${id}/`);
 
+// Tra cứu đơn không cần đăng nhập bằng mã đơn + số điện thoại liên hệ
+export const lookupBooking = (maDon, soDienThoai) =>
+  request('/bookings/lookup/', {
+    method: 'POST',
+    body: { ma_don: Number(maDon), so_dien_thoai: String(soDienThoai || '').trim() },
+    auth: false,
+  });
+
 // Huỷ đơn: xem trước phí huỷ (GET) rồi mới huỷ thật (POST)
 export const previewCancel = (id) => request(`/bookings/${id}/cancel/`);
 
