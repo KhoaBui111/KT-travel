@@ -15,6 +15,11 @@ Huỷ đơn:
    của chinh_sach_huy (theo loại ngày + số ngày báo trước); tiền hoàn = tổng - phí.
 9. Huỷ xong trả lại chỗ cho lịch khởi hành (trừ so_cho_da_dat).
 10. Đơn CHO_THANH_TOAN quá han_giu_cho bị hệ thống tự huỷ để nhả chỗ.
+11. Huỷ đơn có tiền hoàn > 0 -> tạo 1 dòng hoan_tien CHO_HOAN; admin trả tiền xong -> DA_HOAN.
+
+Thông tin chuyến đi:
+12. Tên + SĐT nhân viên đi tour chỉ hiện cho khách khi còn <= SO_NGAY_HIEN_NHAN_VIEN ngày
+    trước khởi hành (nhân viên hay bị đổi phút chót, hiện sớm khách dễ gọi nhầm người).
 """
 
 from datetime import timedelta
@@ -25,9 +30,18 @@ from django.db.models import F, Q
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from tours.models import LichKhoiHanh
+from tours.models import LichKhoiHanh, PhanCong
 
-from .models import ChinhSachHuy, DanhGia, DonDatTour, HanhKhach, NhomTuoi, ThamSo, ThanhToan
+from .models import (
+    ChinhSachHuy,
+    DanhGia,
+    DonDatTour,
+    HanhKhach,
+    HoanTien,
+    NhomTuoi,
+    ThamSo,
+    ThanhToan,
+)
 
 SO_KHACH_TOI_DA = 20
 
@@ -216,6 +230,8 @@ def huy_don(ma_don, ly_do, hom_nay=None):
     LichKhoiHanh.objects.filter(pk=don.lich_khoi_hanh_id).update(
         so_cho_da_dat=F("so_cho_da_dat") - so_cho
     )
+    if don.so_tien_hoan > 0:
+        HoanTien.objects.create(don=don, so_tien=don.so_tien_hoan)
     return don
 
 
@@ -290,3 +306,45 @@ def danh_gia_don(don, so_sao, noi_dung=None):
         raise ValidationError({"detail": "Đơn này đã được đánh giá."})
     noi_dung = (noi_dung or "").strip() or None
     return DanhGia.objects.create(don=don, so_sao=so_sao, noi_dung=noi_dung)
+
+
+# ---------------------------------------------------------------------------
+# Hoàn tiền
+
+
+@transaction.atomic
+def xac_nhan_da_hoan(ma_don, nguoi_xu_ly, phuong_thuc, ma_giao_dich=None):
+    """Admin đã trả tiền cho khách -> chuyển dòng hoan_tien sang DA_HOAN."""
+    hoan_tien = HoanTien.objects.select_for_update().filter(don_id=ma_don).first()
+    if hoan_tien is None:
+        raise ValidationError({"detail": "Đơn này không có khoản tiền nào cần hoàn."})
+    if hoan_tien.trang_thai == HoanTien.TrangThai.DA_HOAN:
+        raise ValidationError({"detail": "Đơn này đã được hoàn tiền rồi."})
+
+    hoan_tien.trang_thai = HoanTien.TrangThai.DA_HOAN
+    hoan_tien.phuong_thuc = phuong_thuc
+    hoan_tien.ma_giao_dich = (ma_giao_dich or "").strip() or None
+    hoan_tien.ngay_hoan = timezone.now()
+    hoan_tien.nguoi_xu_ly = nguoi_xu_ly
+    hoan_tien.save()
+    return hoan_tien
+
+
+# ---------------------------------------------------------------------------
+# Nhân viên đi tour (hiện cho khách)
+
+
+def da_den_luc_hien_nhan_vien(lich_khoi_hanh, hom_nay=None):
+    """Còn <= SO_NGAY_HIEN_NHAN_VIEN ngày trước khởi hành thì khách mới thấy nhân viên."""
+    hom_nay = hom_nay or timezone.localdate()
+    so_ngay_con_lai = (lich_khoi_hanh.ngay_khoi_hanh - hom_nay).days
+    return so_ngay_con_lai <= ThamSo.lay_so("SO_NGAY_HIEN_NHAN_VIEN", 3)
+
+
+def nhan_vien_cho_khach(lich_khoi_hanh, hom_nay=None):
+    """Danh sách phân công (kèm nhân viên) khách được xem; chưa tới lúc thì trả danh sách rỗng."""
+    if not da_den_luc_hien_nhan_vien(lich_khoi_hanh, hom_nay):
+        return []
+    return list(
+        PhanCong.objects.filter(lich_khoi_hanh=lich_khoi_hanh).select_related("nhan_vien")
+    )

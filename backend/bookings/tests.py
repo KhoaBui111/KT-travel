@@ -1,17 +1,19 @@
 from datetime import date, timedelta
 from urllib.parse import parse_qsl, urlparse
 
+from django.db import IntegrityError, transaction
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.test import APITestCase
 
 from accounts.models import TaiKhoan
 from accounts.token import tao_token
-from tours.models import LichKhoiHanh, Tour
+from tours.models import LichKhoiHanh, NhanVien, PhanCong, Tour
 
-from . import vnpay
-from .models import DonDatTour, NhomTuoi, ThanhToan
+from . import services, vnpay
+from .models import DonDatTour, HoanTien, NhomTuoi, ThamSo, ThanhToan
 
 
 def dang_nhap(email, vai_tro="KHACH_HANG"):
@@ -502,3 +504,80 @@ class NhomDuKienAPITest(DatTourBase):
         r = self.client.get("/api/bookings/age-groups/")
         self.assertEqual({n["ten_nhom"]: (n["tuoi_tu"], n["tuoi_den"]) for n in r.data},
                          {"Người lớn": (12, 120), "Trẻ em": (2, 11), "Em bé": (0, 1)})
+
+
+class HoanTienTest(DatTourBase):
+    """Huỷ đơn đã thanh toán -> CHO_HOAN; admin trả tiền xong -> DA_HOAN."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin, _ = dang_nhap("admin@kt.vn", "QUAN_TRI")
+
+    def dat_va_huy(self, da_thanh_toan):
+        res = self.client.post(self.url, self.du_lieu(30), format="json", **self.auth)
+        ma_don = res.data["id"]
+        if da_thanh_toan:
+            DonDatTour.objects.filter(pk=ma_don).update(trang_thai="DA_XAC_NHAN")
+        services.huy_don(ma_don, "Bận việc")
+        return ma_don
+
+    def test_huy_don_da_thanh_toan_tao_dong_cho_hoan(self):
+        ma_don = self.dat_va_huy(da_thanh_toan=True)
+        hoan_tien = HoanTien.objects.get(don_id=ma_don)
+        self.assertEqual(hoan_tien.trang_thai, HoanTien.TrangThai.CHO_HOAN)
+        self.assertEqual(hoan_tien.so_tien, 2_000_000)  # còn 40 ngày -> hoàn 100%
+
+    def test_huy_don_chua_thanh_toan_khong_tao_hoan_tien(self):
+        ma_don = self.dat_va_huy(da_thanh_toan=False)
+        self.assertFalse(HoanTien.objects.filter(don_id=ma_don).exists())
+
+    def test_admin_xac_nhan_da_hoan(self):
+        ma_don = self.dat_va_huy(da_thanh_toan=True)
+        services.xac_nhan_da_hoan(ma_don, self.admin, "CHUYEN_KHOAN", "  FT2612 ")
+        hoan_tien = HoanTien.objects.get(don_id=ma_don)
+        self.assertEqual(hoan_tien.trang_thai, HoanTien.TrangThai.DA_HOAN)
+        self.assertEqual(hoan_tien.ma_giao_dich, "FT2612")
+        self.assertEqual(hoan_tien.nguoi_xu_ly, self.admin)
+        self.assertIsNotNone(hoan_tien.ngay_hoan)
+
+    def test_khong_hoan_2_lan_va_khong_hoan_don_khong_can_hoan(self):
+        ma_don = self.dat_va_huy(da_thanh_toan=True)
+        services.xac_nhan_da_hoan(ma_don, self.admin, "TIEN_MAT")
+        with self.assertRaisesMessage(ValidationError, "đã được hoàn tiền"):
+            services.xac_nhan_da_hoan(ma_don, self.admin, "TIEN_MAT")
+        ma_don_mien_phi = self.dat_va_huy(da_thanh_toan=False)
+        with self.assertRaisesMessage(ValidationError, "không có khoản tiền"):
+            services.xac_nhan_da_hoan(ma_don_mien_phi, self.admin, "TIEN_MAT")
+
+
+class NhanVienChoKhachTest(DatTourBase):
+    """Khách chỉ thấy nhân viên đi tour khi còn <= SO_NGAY_HIEN_NHAN_VIEN ngày (mặc định 3)."""
+
+    def setUp(self):
+        super().setUp()
+        self.hdv = NhanVien.objects.create(ten_nv="Nguyễn Văn A", so_dien_thoai="0901000001")
+        PhanCong.objects.create(
+            lich_khoi_hanh=self.lkh, nhan_vien=self.hdv, vai_tro=PhanCong.VaiTro.HUONG_DAN_VIEN
+        )
+
+    def test_con_xa_ngay_khoi_hanh_thi_chua_hien(self):
+        hom_nay = self.ngay_di - timedelta(days=4)
+        self.assertEqual(services.nhan_vien_cho_khach(self.lkh, hom_nay), [])
+
+    def test_con_3_ngay_thi_hien_ten_va_sdt(self):
+        hom_nay = self.ngay_di - timedelta(days=3)
+        phan_cong = services.nhan_vien_cho_khach(self.lkh, hom_nay)
+        self.assertEqual([p.nhan_vien.ten_nv for p in phan_cong], ["Nguyễn Văn A"])
+
+    def test_admin_doi_so_ngay_trong_tham_so(self):
+        ThamSo.objects.update_or_create(
+            ten_tham_so="SO_NGAY_HIEN_NHAN_VIEN", defaults={"gia_tri": "7"}
+        )
+        hom_nay = self.ngay_di - timedelta(days=7)
+        self.assertEqual(len(services.nhan_vien_cho_khach(self.lkh, hom_nay)), 1)
+
+    def test_mot_nhan_vien_khong_nhan_2_vai_tro_cung_chuyen(self):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            PhanCong.objects.create(
+                lich_khoi_hanh=self.lkh, nhan_vien=self.hdv, vai_tro=PhanCong.VaiTro.GIAM_SAT
+            )
