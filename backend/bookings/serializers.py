@@ -1,8 +1,10 @@
 import re
+from datetime import timedelta
 
 from rest_framework import serializers
 
-from .models import DanhGia, DonDatTour, HanhKhach, ThanhToan
+from .models import DanhGia, DonDatTour, HanhKhach, ThamSo, ThanhToan
+from . import services
 
 
 class HanhKhachVaoSerializer(serializers.Serializer):
@@ -119,6 +121,14 @@ class DonDatTourSerializer(serializers.ModelSerializer):
     email_tai_khoan = serializers.EmailField(source="tai_khoan.email")
     thanh_toan = ThanhToanRaSerializer(many=True)
     danh_gia = serializers.SerializerMethodField()
+    gio_tap_trung = serializers.TimeField(source="lich_khoi_hanh.gio_tap_trung", allow_null=True)
+    diem_tap_trung = serializers.CharField(source="lich_khoi_hanh.diem_tap_trung", allow_null=True)
+    hotline = serializers.SerializerMethodField()
+    nhan_vien = serializers.SerializerMethodField()
+    ngay_hien_nhan_vien = serializers.SerializerMethodField()
+    hoan_tien = serializers.SerializerMethodField()
+    lich_trinh = serializers.SerializerMethodField()
+    can_mang_theo = serializers.CharField(source="lich_khoi_hanh.tour.can_mang_theo", allow_null=True)
 
     def get_danh_gia(self, obj):
         dg = getattr(obj, "danh_gia", None)  # OneToOne: chưa đánh giá -> không có thuộc tính
@@ -128,6 +138,31 @@ class DonDatTourSerializer(serializers.ModelSerializer):
         tour = obj.lich_khoi_hanh.tour
         return f"{tour.so_ngay} ngày {tour.so_dem} đêm"
 
+    def get_hotline(self, obj):
+        return ThamSo.objects.filter(ten_tham_so="HOTLINE").values_list("gia_tri", flat=True).first()
+
+    def get_nhan_vien(self, obj):
+        return [{"vai_tro": pc.vai_tro, "vai_tro_hien_thi": pc.get_vai_tro_display(),
+                 "ten": pc.nhan_vien.ten_nv, "so_dien_thoai": pc.nhan_vien.so_dien_thoai}
+                for pc in services.nhan_vien_cho_khach(obj.lich_khoi_hanh)]
+
+    def get_ngay_hien_nhan_vien(self, obj):
+        so_ngay = ThamSo.lay_so("SO_NGAY_HIEN_NHAN_VIEN", 3)
+        return obj.lich_khoi_hanh.ngay_khoi_hanh - timedelta(days=so_ngay)
+
+    def get_hoan_tien(self, obj):
+        ht = getattr(obj, "hoan_tien", None)
+        if not ht:
+            return None
+        return {"so_tien": int(ht.so_tien), "trang_thai": ht.trang_thai,
+                "trang_thai_hien_thi": ht.get_trang_thai_display(), "phuong_thuc": ht.phuong_thuc,
+                "ma_giao_dich": ht.ma_giao_dich, "ngay_hoan": ht.ngay_hoan}
+
+    def get_lich_trinh(self, obj):
+        return [{"day": row.ngay_thu, "title": row.tieu_de, "content": row.noi_dung or "",
+                 "meals": row.bua_an or ""}
+                for row in obj.lich_khoi_hanh.tour.lich_trinh.all()]
+
     class Meta:
         model = DonDatTour
         fields = [
@@ -136,13 +171,20 @@ class DonDatTourSerializer(serializers.ModelSerializer):
             "ngay_dat", "han_giu_cho", "ho_ten_lien_he", "sdt_lien_he", "email_lien_he",
             "ghi_chu", "hanh_khach", "duration",
             "ngay_huy", "ly_do_huy", "phi_huy", "so_tien_hoan",
-            "email_tai_khoan", "thanh_toan", "danh_gia",
+            "email_tai_khoan", "thanh_toan", "danh_gia", "gio_tap_trung", "diem_tap_trung",
+            "hotline", "nhan_vien", "ngay_hien_nhan_vien", "hoan_tien", "lich_trinh",
+            "can_mang_theo",
         ]
         read_only_fields = fields
 
 
 class HuyDonSerializer(serializers.Serializer):
     ly_do = serializers.CharField(max_length=500, required=False, allow_blank=True)
+
+
+class XacNhanHoanTienSerializer(serializers.Serializer):
+    phuong_thuc = serializers.ChoiceField(choices=["CHUYEN_KHOAN", "VNPAY", "TIEN_MAT"])
+    ma_giao_dich = serializers.CharField(max_length=100, required=False, allow_blank=True)
 
 
 class XacNhanThanhToanSerializer(serializers.Serializer):

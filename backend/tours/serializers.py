@@ -11,11 +11,18 @@ from datetime import date, timedelta
 from django.db import IntegrityError, transaction
 from rest_framework import serializers
 
-from .models import LichKhoiHanh, Tour, loai_ngay_cua
+from .models import LichKhoiHanh, LichTrinh, Tour, loai_ngay_cua
 
 MAX_IMAGES = 10
 MAX_IMAGE_LENGTH = 3_000_000  # ~2 MB ảnh sau khi mã hoá base64
 SO_CHO_MAC_DINH = 30
+
+
+class LichTrinhItemSerializer(serializers.Serializer):
+    day = serializers.IntegerField(min_value=1)
+    title = serializers.CharField(max_length=200)
+    content = serializers.CharField(required=False, allow_blank=True)
+    meals = serializers.CharField(max_length=50, required=False, allow_blank=True)
 
 
 def tach_so_ngay_dem(text):
@@ -31,7 +38,7 @@ def tach_so_ngay_dem(text):
 
 
 class LichKhoiHanhSerializer(serializers.ModelSerializer):
-    id = serializers.IntegerField(source="ma_lkh", read_only=True)
+    id = serializers.IntegerField(source="ma_lkh", required=False)
     date = serializers.DateField(source="ngay_khoi_hanh", read_only=True)
     end_date = serializers.DateField(source="ngay_ket_thuc", read_only=True)
     price = serializers.IntegerField(source="gia_nguoi_lon", read_only=True)
@@ -41,12 +48,19 @@ class LichKhoiHanhSerializer(serializers.ModelSerializer):
     status = serializers.CharField(source="trang_thai", read_only=True)
     # Đợt rơi vào dịp lễ, Tết -> phí huỷ theo chính sách LE_TET
     holiday = serializers.SerializerMethodField()
+    meeting_time = serializers.TimeField(
+        source="gio_tap_trung", required=False, allow_null=True, format="%H:%M"
+    )
+    meeting_point = serializers.CharField(
+        source="diem_tap_trung", required=False, allow_null=True, allow_blank=True
+    )
 
     class Meta:
         model = LichKhoiHanh
         fields = [
             "id", "date", "end_date", "price",
             "seats_total", "seats_booked", "seats_left", "status", "holiday",
+            "meeting_time", "meeting_point",
         ]
 
     def get_holiday(self, obj):
@@ -87,15 +101,31 @@ class TourSerializer(serializers.ModelSerializer):
         write_only=True, required=False, min_value=1, max_value=500,
         help_text="Số chỗ cho các ngày khởi hành MỚI thêm (mặc định 30).",
     )
-    departures = serializers.SerializerMethodField()
+    departures = LichKhoiHanhSerializer(many=True, required=False, source="lich_khoi_hanh")
+    includes = serializers.CharField(source="bao_gom", required=False, allow_blank=True, allow_null=True)
+    excludes = serializers.CharField(source="khong_bao_gom", required=False, allow_blank=True, allow_null=True)
+    what_to_bring = serializers.CharField(source="can_mang_theo", required=False, allow_blank=True, allow_null=True)
+    notes = serializers.CharField(source="luu_y", required=False, allow_blank=True, allow_null=True)
+    itinerary = LichTrinhItemSerializer(many=True, required=False, write_only=True)
 
     class Meta:
         model = Tour
         fields = [
             "id", "name", "price", "duration", "departure", "destination", "country", "airline",
             "description", "highlights", "dates", "seats", "departures", "gallery",
-            "image", "status", "created_at",
+            "image", "status", "created_at", "includes", "excludes", "what_to_bring", "notes",
+            "itinerary",
         ]
+
+    def validate_itinerary(self, value):
+        rows = []
+        days = set()
+        for row in value:
+            if row["day"] in days:
+                raise serializers.ValidationError("Ngày trong lịch trình không được trùng.")
+            days.add(row["day"])
+            rows.append(row)
+        return sorted(rows, key=lambda row: row["day"])
 
     # ---------- đọc ra ----------
     def _lich_dang_mo(self, obj):
@@ -105,6 +135,12 @@ class TourSerializer(serializers.ModelSerializer):
         data = super().to_representation(obj)
         data["duration"] = f"{obj.so_ngay} ngày {obj.so_dem} đêm"
         data["dates"] = [lkh.ngay_khoi_hanh.isoformat() for lkh in self._lich_dang_mo(obj)]
+        data["departures"] = LichKhoiHanhSerializer(self._lich_dang_mo(obj), many=True).data
+        data["itinerary"] = [
+            {"day": row.ngay_thu, "title": row.tieu_de, "content": row.noi_dung or "",
+             "meals": row.bua_an or ""}
+            for row in obj.lich_trinh.all()
+        ]
         # điểm đánh giá: TourViewSet gắn sẵn bằng annotate (tạo mới tour thì chưa có -> null / 0)
         diem = getattr(obj, "diem_tb", None)
         data["rating"] = round(float(diem), 1) if diem is not None else None
@@ -113,9 +149,6 @@ class TourSerializer(serializers.ModelSerializer):
 
     def get_image(self, obj):
         return obj.thu_vien_anh[0] if obj.thu_vien_anh else obj.hinh_anh
-
-    def get_departures(self, obj):
-        return LichKhoiHanhSerializer(self._lich_dang_mo(obj), many=True).data
 
     # ---------- kiểm tra dữ liệu vào ----------
     def validate_price(self, value):
@@ -168,6 +201,29 @@ class TourSerializer(serializers.ModelSerializer):
         # hinh_anh (ảnh đại diện) chỉ lưu URL ngắn; ảnh base64 nằm trong thu_vien_anh
         tour.hinh_anh = anh[0] if anh and not anh[0].startswith("data:") else None
 
+    def _luu_lich_trinh(self, tour, rows):
+        if rows is None:
+            return
+        tour.lich_trinh.all().delete()
+        LichTrinh.objects.bulk_create([
+            LichTrinh(tour=tour, ngay_thu=row["day"], tieu_de=row["title"],
+                      noi_dung=row.get("content") or None, bua_an=row.get("meals") or None)
+            for row in rows
+        ])
+
+    def _cap_nhat_diem_tap_trung(self, tour, departures):
+        if departures is None:
+            return
+        for item in departures:
+            ma_lkh = item.pop("ma_lkh", None)
+            if ma_lkh is None:
+                raise serializers.ValidationError({"departures": "Mỗi đợt cần có id để cập nhật."})
+            if not item:
+                continue
+            updated = LichKhoiHanh.objects.filter(tour=tour, ma_lkh=ma_lkh).update(**item)
+            if not updated:
+                raise serializers.ValidationError({"departures": f"Không tìm thấy đợt khởi hành {ma_lkh}."})
+
     def _dong_bo_ngay(self, tour, ngay_moi, so_cho):
         """Thêm ngày mới, xoá ngày bị bỏ (nếu chưa ai đặt), cập nhật ngày kết thúc."""
         dang_mo = tour.lich_khoi_hanh.exclude(trang_thai="DA_HUY")
@@ -211,20 +267,28 @@ class TourSerializer(serializers.ModelSerializer):
 
     @transaction.atomic
     def create(self, validated_data):
+        itinerary = validated_data.pop("itinerary", None)
+        departures = validated_data.pop("lich_khoi_hanh", None)
         ngay = validated_data.pop("dates", [])
         so_cho = validated_data.pop("seats", None)
         tour = Tour()
         self._gan_truong(tour, validated_data)
         tour.save()
+        self._cap_nhat_diem_tap_trung(tour, departures)
+        self._luu_lich_trinh(tour, itinerary)
         self._dong_bo_ngay(tour, ngay, so_cho)
         return tour
 
     @transaction.atomic
     def update(self, tour, validated_data):
+        itinerary = validated_data.pop("itinerary", None)
+        departures = validated_data.pop("lich_khoi_hanh", None)
         ngay = validated_data.pop("dates", None)
         so_cho = validated_data.pop("seats", None)
         self._gan_truong(tour, validated_data)
         tour.save()
+        self._cap_nhat_diem_tap_trung(tour, departures)
+        self._luu_lich_trinh(tour, itinerary)
         self._dong_bo_ngay(tour, ngay, so_cho)
         return tour
 
