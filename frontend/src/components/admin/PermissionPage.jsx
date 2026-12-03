@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { FaCrown, FaUser, FaLock } from 'react-icons/fa';
 import { FiSearch } from 'react-icons/fi';
 import Sidebar from '../common/Sidebar';
-import { listUsers, updateUser, resetUserPassword, deleteUser } from '../../services/authService';
+import { listUsers, updateUser, resetUserPassword } from '../../services/authService';
 import { notify, confirmDialog, promptDialog } from '../common/feedback';
 import './PermissionPage.css';
 
@@ -92,28 +92,6 @@ const PermissionPage = () => {
       });
     } catch (err) {
       notify.error(err.message);
-    } finally {
-      setDangXuLy(null);
-    }
-  };
-
-  // Xoá vĩnh viễn: phải gõ lại email (tránh bấm nhầm). Khách đã có đơn -> backend từ chối, gợi ý Khoá
-  const handleDelete = async (tk) => {
-    const xacNhan = await promptDialog({
-      title: `XOÁ VĨNH VIỄN tài khoản ${tk.email}?`,
-      message: 'Thao tác này KHÔNG THỂ hoàn tác.\n\nGõ lại đúng email của tài khoản để xác nhận:',
-      placeholder: tk.email,
-      confirmText: 'Xoá vĩnh viễn',
-      danger: true,
-    });
-    if (xacNhan === null) return; // bấm Huỷ
-    setDangXuLy(tk.ma_tk);
-    try {
-      const { detail } = await deleteUser(tk.ma_tk, xacNhan);
-      setDs((cu) => cu.filter((x) => x.ma_tk !== tk.ma_tk));
-      notify.success(detail);
-    } catch (err) {
-      notify.error(err.message); // vd: "Tài khoản có 2 đơn đặt tour nên không thể xoá vĩnh viễn..."
     } finally {
       setDangXuLy(null);
     }
@@ -214,19 +192,6 @@ const PermissionPage = () => {
                           <button className="btn-perm btn-password" onClick={() => handleReset(tk)} disabled={ban}>
                             Cấp MK tạm 🔑
                           </button>
-                          {!laAdmin && (
-                            <button
-                              className="btn-perm btn-demote"
-                              onClick={() => handleDelete(tk)}
-                              disabled={ban || tk.so_don > 0}
-                              title={tk.so_don > 0
-                                ? `Có ${tk.so_don} đơn đặt tour: không xoá được (giữ lịch sử giao dịch), hãy dùng Khoá`
-                                : 'Xoá vĩnh viễn tài khoản này'}
-                              style={tk.so_don > 0 ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
-                            >
-                              Xoá 🗑
-                            </button>
-                          )}
                         </>
                       )}
                     </td>

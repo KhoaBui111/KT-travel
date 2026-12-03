@@ -272,8 +272,8 @@ class DangNhapGoogleAPITest(APITestCase):
         self.assertIn("chưa cấu hình", r.data["detail"])
 
 
-class XoaTaiKhoanAPITest(APITestCase):
-    """Xoá vĩnh viễn: chỉ admin, chỉ khách chưa có đơn, phải gõ lại email."""
+class AdminKhongDuocXoaTaiKhoanAPITest(APITestCase):
+    """Admin chỉ giám sát + khoá / mở khoá, KHÔNG xoá được tài khoản nào."""
 
     def tao(self, email, vai_tro="KHACH_HANG"):
         from .token import tao_token
@@ -285,46 +285,22 @@ class XoaTaiKhoanAPITest(APITestCase):
 
     def setUp(self):
         self.admin, self.auth_admin = self.tao("admin@kt.vn", "QUAN_TRI")
-        self.khach, self.auth_khach = self.tao("khach@kt.vn")
+        self.khach, _ = self.tao("khach@kt.vn")
+        self.url = f"/api/auth/users/{self.khach.pk}/"
 
-    def xoa(self, tk, xac_nhan, auth=None):
-        return self.client.delete(f"/api/auth/users/{tk.pk}/", {"xac_nhan": xac_nhan},
-                                  format="json", **(auth or self.auth_admin))
-
-    def test_xoa_khach_chua_co_don(self):
-        self.assertEqual(self.xoa(self.khach, "khach@kt.vn", self.auth_khach).status_code, 403)
-        r = self.xoa(self.khach, "nham@kt.vn")
-        self.assertIn("không khớp", r.data["detail"])
-        r = self.xoa(self.khach, "  KHACH@kt.vn ")
-        self.assertEqual(r.status_code, 200, r.data)
-        self.assertFalse(TaiKhoan.objects.filter(email="khach@kt.vn").exists())
-        # token của tài khoản đã xoá không dùng được nữa
-        self.assertEqual(self.client.get("/api/auth/me/", **self.auth_khach).status_code, 401)
-
-    def test_khong_xoa_chinh_minh_va_admin_khac(self):
-        self.assertIn("chính mình", self.xoa(self.admin, "admin@kt.vn").data["detail"])
-        admin2, _ = self.tao("admin2@kt.vn", "QUAN_TRI")
-        self.assertIn("hạ quyền", self.xoa(admin2, "admin2@kt.vn").data["detail"])
-
-    def test_khong_xoa_khach_da_co_don(self):
-        from datetime import date, timedelta
-
-        from bookings.models import DonDatTour
-        from tours.models import LichKhoiHanh, Tour
-
-        tour = Tour.objects.create(ten_tour="T", gia_co_ban=1_000_000, so_ngay=2, so_dem=1,
-                                   diem_khoi_hanh="A", diem_den="B")
-        ngay = date.today() + timedelta(days=30)
-        lkh = LichKhoiHanh.objects.create(tour=tour, ngay_khoi_hanh=ngay, ngay_ket_thuc=ngay,
-                                          gia_nguoi_lon=1_000_000, tong_so_cho=5)
-        DonDatTour.objects.create(tai_khoan=self.khach, lich_khoi_hanh=lkh, ho_ten_lien_he="K",
-                                  sdt_lien_he="0900000000", email_lien_he="k@kt.vn",
-                                  so_nguoi_lon=1, tong_tien=1_000_000, phuong_thuc_tt="VAN_PHONG",
-                                  han_giu_cho=ngay)
-        r = self.xoa(self.khach, "khach@kt.vn")
-        self.assertEqual(r.status_code, 400)
-        self.assertIn("1 đơn", r.data["detail"])
+    def test_admin_goi_delete_bi_chan(self):
+        r = self.client.delete(self.url, {"xac_nhan": "khach@kt.vn"},
+                               format="json", **self.auth_admin)
+        self.assertEqual(r.status_code, 405)
         self.assertTrue(TaiKhoan.objects.filter(pk=self.khach.pk).exists())
+
+    def test_admin_van_khoa_va_mo_khoa_duoc(self):
+        for trang_thai in ("BI_KHOA", "HOAT_DONG"):
+            r = self.client.patch(self.url, {"trang_thai": trang_thai},
+                                  format="json", **self.auth_admin)
+            self.assertEqual(r.status_code, 200, r.data)
+            self.khach.refresh_from_db()
+            self.assertEqual(self.khach.trang_thai, trang_thai)
 
 
 class KhachHuyTaiKhoanAPITest(APITestCase):
