@@ -128,6 +128,21 @@ class TourAPITest(APITestCase):
         dep = res.data["departures"][0]
         self.assertEqual((dep["seats_total"], dep["seats_booked"], dep["seats_left"]), (20, 18, 2))
 
+    def test_an_dot_da_huy_khoi_danh_sach_va_chi_tiet(self):
+        mo = self._them_ngay(date(2026, 12, 10))
+        huy = self._them_ngay(date(2026, 12, 20))
+        huy.trang_thai = LichKhoiHanh.TrangThai.DA_HUY
+        huy.save(update_fields=["trang_thai"])
+
+        danh_sach = self.client.get(self.url)
+        chi_tiet = self.client.get(self.chi_tiet())
+
+        self.assertEqual(danh_sach.status_code, status.HTTP_200_OK)
+        self.assertEqual(chi_tiet.status_code, status.HTTP_200_OK)
+        for response in (danh_sach, chi_tiet):
+            data = response.data[0] if isinstance(response.data, list) else response.data
+            self.assertEqual([item["id"] for item in data["departures"]], [mo.ma_lkh])
+
     def test_khong_bo_duoc_ngay_da_co_khach(self):
         self._them_ngay(date(2026, 12, 10), da_dat=3)
         res = self.client.patch(self.chi_tiet(), {"dates": []}, format="json", **self.admin)
