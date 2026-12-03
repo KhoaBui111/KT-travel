@@ -12,6 +12,7 @@ import SearchPage from './components/public/SearchPage';
 import TourDetailPage from './components/public/TourDetailPage';
 import TransactionHistoryPage from './components/public/TransactionHistoryPage';
 import TransactionDetailPage from './components/public/TransactionDetailPage';
+import OrderLookupPage from './components/public/OrderLookupPage';
 
 // Booking Pages
 import CustomerInfoPage from './components/booking/CustomerInfoPage';
@@ -27,6 +28,7 @@ import AddTourPage from './components/admin/AddTourPage';
 import CustomerTourPage from './components/admin/CustomerTourPage';
 import PermissionPage from './components/admin/PermissionPage';
 import CustomerDetailPage from './components/admin/CustomerDetailPage';
+import StaffPage from './components/admin/StaffPage';
 
 // Route Guard & Common
 import AdminProtectedRoute from './components/common/AdminProtectedRoute';
@@ -61,6 +63,7 @@ function App() {
         <Route path="/tour/:id" element={<TourDetailPage />} />
         <Route path="/history" element={<TransactionHistoryPage />} />
         <Route path="/transaction/:id" element={<TransactionDetailPage />} />
+        <Route path="/tra-cuu-don" element={<OrderLookupPage />} />
 
         {/* ======= Booking Routes ======= */}
         <Route path="/booking/customer-info" element={<CustomerInfoPage />} />
@@ -123,6 +126,14 @@ function App() {
           element={
             <AdminProtectedRoute>
               <CustomerDetailPage />
+            </AdminProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/admin/staff" 
+          element={
+            <AdminProtectedRoute>
+              <StaffPage />
             </AdminProtectedRoute>
           } 
         />

@@ -115,6 +115,11 @@ const LoginPage = () => {
           <Link to="/register" className="register-link">Đăng ký</Link>
         </p>
 
+        <p className="login-register-text" style={{ marginTop: 8 }}>
+          Quên mật khẩu?{' '}
+          <Link to="/tra-cuu-don" className="register-link">Tra cứu đơn bằng mã đơn + SĐT</Link>
+        </p>
+
         {/* Divider */}
         <div className="login-divider">
           <span>Hoặc</span>

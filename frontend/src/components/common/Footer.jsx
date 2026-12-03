@@ -37,7 +37,8 @@ const Footer = () => {
             <Link to="/thong-tin/lien-he">Liên hệ hỗ trợ</Link>
             <Link to="/thong-tin/chinh-sach-bao-mat">Chính sách bảo mật</Link>
             <Link to="/thong-tin/dieu-khoan-su-dung">Điều khoản sử dụng</Link>
-            <Link to="/history">Tra cứu đơn tour</Link>
+            <Link to="/tra-cuu-don">Tra cứu đơn (Mã đơn + SĐT)</Link>
+            <Link to="/history">Lịch sử đặt tour</Link>
           </div>
 
           {/* Cột 4: Thông tin liên hệ */}

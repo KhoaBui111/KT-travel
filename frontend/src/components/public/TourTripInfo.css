@@ -1,0 +1,278 @@
+/* ============================================
+   TourTripInfo - Lịch trình, Bao gồm/Không bao gồm, Cần mang theo, Lưu ý
+   ============================================ */
+
+.trip-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.itinerary-toggle-all {
+  background: #f0f7ff;
+  color: var(--primary-blue);
+  font-size: 0.85rem;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  transition: background 0.2s;
+}
+
+.itinerary-toggle-all:hover {
+  background: #e1f0ff;
+}
+
+/* --- Accordion lịch trình --- */
+.itinerary-accordion {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.itinerary-item {
+  border: 1px solid #e5e7eb;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: #fff;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.itinerary-item.is-open {
+  border-color: var(--primary-blue);
+  box-shadow: 0 2px 10px rgba(33, 150, 243, 0.08);
+}
+
+.itinerary-trigger {
+  width: 100%;
+  background: #f9fafb;
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  transition: background 0.2s;
+}
+
+.itinerary-item.is-open .itinerary-trigger {
+  background: #f0f7ff;
+}
+
+.itinerary-trigger:hover {
+  background: #f3f4f6;
+}
+
+.itinerary-item.is-open .itinerary-trigger:hover {
+  background: #e6f2ff;
+}
+
+.itinerary-trigger-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.itinerary-day-badge {
+  flex-shrink: 0;
+  background: var(--primary-blue);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.itinerary-title {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--dark-navy);
+  line-height: 1.4;
+}
+
+.itinerary-trigger-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.itinerary-meals-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #fff4e5;
+  color: #9a5b00;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.itinerary-chevron {
+  font-size: 18px;
+  color: var(--dark-gray);
+  transition: transform 0.2s;
+}
+
+.itinerary-item.is-open .itinerary-chevron {
+  transform: rotate(180deg);
+  color: var(--primary-blue);
+}
+
+.itinerary-body {
+  padding: 16px 18px;
+  border-top: 1px solid #eef2f7;
+  background: #fff;
+}
+
+.itinerary-content {
+  font-size: 0.94rem;
+  color: #444;
+  line-height: 1.75;
+  white-space: pre-line;
+}
+
+.itinerary-content-empty {
+  color: #888;
+  font-style: italic;
+}
+
+/* --- Bao gồm / Không bao gồm --- */
+.trip-inc-exc-grid {
+  display: grid;
+  gap: 20px;
+}
+
+.trip-inc-exc-grid.two-cols {
+  grid-template-columns: 1fr 1fr;
+}
+
+.trip-inc-exc-grid.one-col {
+  grid-template-columns: 1fr;
+}
+
+.trip-inc-card {
+  border-radius: var(--radius-md);
+  padding: 18px 20px;
+  border: 1px solid #e5e7eb;
+}
+
+.trip-inc-card.is-included {
+  background: #f5fbf6;
+  border-color: #c8e6c9;
+}
+
+.trip-inc-card.is-excluded {
+  background: #fff7f7;
+  border-color: #ffcdd2;
+}
+
+.trip-sub-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--dark-navy);
+  margin-bottom: 12px;
+}
+
+.trip-sub-icon.ok,
+.trip-list-icon.ok {
+  color: #2e7d32;
+}
+
+.trip-sub-icon.no,
+.trip-list-icon.no {
+  color: #d32f2f;
+}
+
+.trip-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.trip-check-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.93rem;
+  color: var(--text-dark);
+  line-height: 1.5;
+}
+
+.trip-list-icon {
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+/* --- Cần mang theo --- */
+.trip-bring-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px 20px;
+}
+
+.trip-bring-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.95rem;
+  color: var(--text-dark);
+  line-height: 1.5;
+}
+
+.trip-bring-icon {
+  color: var(--green);
+  flex-shrink: 0;
+  margin-top: 4px;
+}
+
+/* --- Lưu ý --- */
+.trip-notes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.trip-note-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  background: #fffbeb;
+  border-left: 3px solid #f59e0b;
+  border-radius: 6px;
+  font-size: 0.92rem;
+  color: #6b4400;
+  line-height: 1.55;
+}
+
+.trip-note-icon {
+  color: #d97706;
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+@media (max-width: 768px) {
+  .trip-inc-exc-grid.two-cols {
+    grid-template-columns: 1fr;
+  }
+
+  .itinerary-trigger {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .itinerary-trigger-meta {
+    width: 100%;
+    justify-content: space-between;
+  }
+}

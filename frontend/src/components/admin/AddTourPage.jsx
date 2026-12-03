@@ -2,8 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import Sidebar from '../common/Sidebar';
 import { useNavigate, useParams } from 'react-router-dom';
 import { FiUpload, FiX, FiPlus } from 'react-icons/fi';
-import { getTour, createTour, updateTour, errorMessages, formatDate } from '../../services/tourService';
+import { getTour, createTour, updateTour, errorMessages } from '../../services/tourService';
+import { getStaffList } from '../../services/staffService';
+import { chuanHoaLichTrinh, formatGio } from '../../utils/tripFormatters';
 import { notify } from '../common/feedback';
+import ItineraryEditor from './ItineraryEditor';
+import DepartureListEditor from './DepartureListEditor';
 import './AddTourPage.css';
 
 const AIRLINE_OPTIONS = [
@@ -12,10 +16,6 @@ const AIRLINE_OPTIONS = [
 ];
 const MAX_IMAGES = 10;
 
-/**
- * Đọc file ảnh, thu nhỏ (tối đa 1280px) và nén JPEG -> data URL (base64)
- * để gửi kèm JSON lên Backend, tránh ảnh gốc quá nặng.
- */
 const compressImage = (file, maxSize = 1280, quality = 0.8) =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -36,12 +36,6 @@ const compressImage = (file, maxSize = 1280, quality = 0.8) =>
     reader.readAsDataURL(file);
   });
 
-/**
- * AddTourPage - Trang thêm / chỉnh sửa tour du lịch
- * Form nhập thông tin tour: tên, lịch trình, điểm nổi bật, hình ảnh,
- * ngày khởi hành, thời lượng, hãng/phương tiện, nơi khởi hành, giá
- * Hỗ trợ cả 2 chế độ: Tạo mới và Chỉnh sửa (isEdit / có param id)
- */
 const AddTourPage = ({ isEdit = false }) => {
   const navigate = useNavigate();
   const { id } = useParams();
@@ -51,73 +45,87 @@ const AddTourPage = ({ isEdit = false }) => {
   const [formData, setFormData] = useState({
     name: '',
     description: '',
-    highlights: '',   // mỗi dòng 1 điểm nổi bật
-    gallery: [],      // URL hoặc data URL
-    dates: [],        // 'YYYY-MM-DD'
-    seats: '',        // số chỗ cho các ngày khởi hành mới thêm (trống = 30)
+    highlights: '',
+    includes: '',
+    excludes: '',
+    what_to_bring: '',
+    notes: '',
+    itinerary: [],
+    gallery: [],
+    departures: [], // [{ id?, date, meeting_time, meeting_point, seats_total?, seats_booked? }]
+    seats: '',
     duration: '',
     airline: '',
     departure: '',
     destination: '',
-    loai: 'trong-nuoc', // 'trong-nuoc' | 'ngoai-nuoc'
-    country: '',        // chỉ dùng khi tour ngoài nước
-    price: ''
+    loai: 'trong-nuoc',
+    country: '',
+    price: '',
   });
   const [newDate, setNewDate] = useState('');
   const [imageUrl, setImageUrl] = useState('');
-  const [errors, setErrors] = useState([]);       // lỗi trả về từ API
+  const [errors, setErrors] = useState([]);
   const [saving, setSaving] = useState(false);
   const [processingImages, setProcessingImages] = useState(false);
+  const [staffList, setStaffList] = useState(null);
 
-  // Load dữ liệu tour từ API nếu ở chế độ Edit
   useEffect(() => {
-    if (id) {
-      getTour(id)
-        .then((tour) => {
-          setFormData({
-            name: tour.name || '',
-            description: tour.description || '',
-            highlights: (tour.highlights || []).join('\n'),
-            gallery: tour.gallery || [],
-            dates: tour.dates || [],
-            duration: tour.duration || '',
-            airline: tour.airline || '',
-            departure: tour.departure || '',
-            destination: tour.destination || '',
-            loai: (tour.country || 'Việt Nam') === 'Việt Nam' ? 'trong-nuoc' : 'ngoai-nuoc',
-            country: (tour.country || 'Việt Nam') === 'Việt Nam' ? '' : tour.country,
-            price: tour.price ? String(tour.price) : '',
-            seats: ''
-          });
-        })
-        .catch((err) => setErrors(errorMessages(err)));
+    if (isEditMode) {
+      getStaffList().then(setStaffList).catch(() => setStaffList([]));
     }
+  }, [isEditMode]);
+
+  useEffect(() => {
+    if (!id) return;
+    getTour(id)
+      .then((tour) => {
+        const depsFromApi = Array.isArray(tour.departures) && tour.departures.length > 0
+          ? tour.departures.map((d) => ({
+              id: d.id,
+              date: d.date,
+              meeting_time: formatGio(d.meeting_time),
+              meeting_point: d.meeting_point || '',
+              seats_total: d.seats_total,
+              seats_booked: d.seats_booked,
+            }))
+          : (tour.dates || []).map((date) => ({
+              date,
+              meeting_time: '',
+              meeting_point: '',
+            }));
+
+        setFormData({
+          name: tour.name || '',
+          description: tour.description || '',
+          highlights: (tour.highlights || []).join('\n'),
+          includes: tour.includes || '',
+          excludes: tour.excludes || '',
+          what_to_bring: tour.what_to_bring || '',
+          notes: tour.notes || '',
+          itinerary: chuanHoaLichTrinh(tour.itinerary),
+          gallery: tour.gallery || [],
+          departures: depsFromApi,
+          duration: tour.duration || '',
+          airline: tour.airline || '',
+          departure: tour.departure || '',
+          destination: tour.destination || '',
+          loai: (tour.country || 'Việt Nam') === 'Việt Nam' ? 'trong-nuoc' : 'ngoai-nuoc',
+          country: (tour.country || 'Việt Nam') === 'Việt Nam' ? '' : tour.country,
+          price: tour.price ? String(tour.price) : '',
+          seats: '',
+        });
+      })
+      .catch((err) => setErrors(errorMessages(err)));
   }, [id]);
 
-  // Xử lý thay đổi input
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
-  };
-
-  /* ---------- Ngày khởi hành ---------- */
-  const handleAddDate = () => {
-    if (!newDate) return;
-    setFormData(prev => (
-      prev.dates.includes(newDate)
-        ? prev
-        : { ...prev, dates: [...prev.dates, newDate].sort() }
-    ));
-    setNewDate('');
-  };
-
-  const handleRemoveDate = (date) => {
-    setFormData(prev => ({ ...prev, dates: prev.dates.filter(d => d !== date) }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
   /* ---------- Hình ảnh ---------- */
   const addImageFiles = async (fileList) => {
-    const files = Array.from(fileList).filter(f => f.type.startsWith('image/'));
+    const files = Array.from(fileList).filter((f) => f.type.startsWith('image/'));
     if (files.length === 0) return;
     const room = MAX_IMAGES - formData.gallery.length;
     if (room <= 0) {
@@ -126,8 +134,11 @@ const AddTourPage = ({ isEdit = false }) => {
     }
     setProcessingImages(true);
     try {
-      const images = await Promise.all(files.slice(0, room).map(f => compressImage(f)));
-      setFormData(prev => ({ ...prev, gallery: [...prev.gallery, ...images].slice(0, MAX_IMAGES) }));
+      const images = await Promise.all(files.slice(0, room).map((f) => compressImage(f)));
+      setFormData((prev) => ({
+        ...prev,
+        gallery: [...prev.gallery, ...images].slice(0, MAX_IMAGES),
+      }));
       if (files.length > room) notify.info(`Chỉ thêm được ${room} ảnh (tối đa ${MAX_IMAGES} ảnh).`);
     } catch {
       notify.error('Không đọc được file ảnh.');
@@ -138,16 +149,12 @@ const AddTourPage = ({ isEdit = false }) => {
 
   const handleFileChange = (e) => {
     addImageFiles(e.target.files);
-    e.target.value = ''; // cho phép chọn lại cùng file
+    e.target.value = '';
   };
 
   const handleDrop = (e) => {
     e.preventDefault();
     addImageFiles(e.dataTransfer.files);
-  };
-
-  const handleDragOver = (e) => {
-    e.preventDefault();
   };
 
   const handleAddImageUrl = () => {
@@ -161,30 +168,59 @@ const AddTourPage = ({ isEdit = false }) => {
       notify.info(`Tối đa ${MAX_IMAGES} ảnh.`);
       return;
     }
-    setFormData(prev => ({ ...prev, gallery: [...prev.gallery, url] }));
+    setFormData((prev) => ({ ...prev, gallery: [...prev.gallery, url] }));
     setImageUrl('');
   };
 
   const handleRemoveImage = (index) => {
-    setFormData(prev => ({ ...prev, gallery: prev.gallery.filter((_, i) => i !== index) }));
+    setFormData((prev) => ({
+      ...prev,
+      gallery: prev.gallery.filter((_, i) => i !== index),
+    }));
   };
 
-  // Đặt ảnh làm ảnh đại diện (đưa lên đầu danh sách)
   const handleMakeCover = (index) => {
-    setFormData(prev => {
+    setFormData((prev) => {
       const gallery = [...prev.gallery];
       const [img] = gallery.splice(index, 1);
       return { ...prev, gallery: [img, ...gallery] };
     });
   };
 
-  // Xử lý submit form
   const handleSubmit = async (e) => {
     e.preventDefault();
-    // Đã chọn ngày ở ô lịch nhưng chưa bấm "Thêm ngày" -> vẫn lưu ngày đó
-    const dates = newDate && !formData.dates.includes(newDate)
-      ? [...formData.dates, newDate].sort()
-      : formData.dates;
+
+    // Kiểm tra trùng / sai số ngày lịch trình
+    const seenDays = new Set();
+    const cleanedItinerary = [];
+    for (const item of formData.itinerary) {
+      const dayNum = Number(item.day);
+      if (!Number.isInteger(dayNum) || dayNum < 1) {
+        notify.error('Số ngày trong lịch trình phải là số nguyên >= 1.');
+        return;
+      }
+      if (seenDays.has(dayNum)) {
+        notify.error(`Lịch trình đang bị trùng Ngày ${dayNum}. Vui lòng kiểm tra lại.`);
+        return;
+      }
+      seenDays.add(dayNum);
+      cleanedItinerary.push({
+        day: dayNum,
+        title: (item.title || '').trim(),
+        content: (item.content || '').trim(),
+        meals: (item.meals || '').trim(),
+      });
+    }
+    cleanedItinerary.sort((a, b) => a.day - b.day);
+
+    // Nếu người dùng đã chọn newDate nhưng chưa bấm "Thêm ngày" -> tự gộp vào
+    const finalDepartures =
+      newDate && !formData.departures.some((d) => d.date === newDate)
+        ? [...formData.departures, { date: newDate, meeting_time: '', meeting_point: '' }].sort(
+            (a, b) => a.date.localeCompare(b.date)
+          )
+        : formData.departures;
+
     const payload = {
       name: formData.name,
       price: Number(formData.price),
@@ -194,11 +230,23 @@ const AddTourPage = ({ isEdit = false }) => {
       country: formData.loai === 'trong-nuoc' ? 'Việt Nam' : formData.country.trim(),
       airline: formData.airline,
       description: formData.description,
-      highlights: formData.highlights.split('\n').map(s => s.trim()).filter(Boolean),
-      dates,
+      highlights: formData.highlights.split('\n').map((s) => s.trim()).filter(Boolean),
+      includes: formData.includes,
+      excludes: formData.excludes,
+      what_to_bring: formData.what_to_bring,
+      notes: formData.notes,
+      itinerary: cleanedItinerary,
+      dates: finalDepartures.map((d) => d.date),
+      departures: finalDepartures.map((d) => ({
+        ...(d.id ? { id: d.id } : {}),
+        date: d.date,
+        meeting_time: formatGio(d.meeting_time) || null,
+        meeting_point: d.meeting_point?.trim() || null,
+      })),
       ...(formData.seats ? { seats: Number(formData.seats) } : {}),
-      gallery: formData.gallery
+      gallery: formData.gallery,
     };
+
     setSaving(true);
     setErrors([]);
     try {
@@ -210,20 +258,13 @@ const AddTourPage = ({ isEdit = false }) => {
       notify.success(isEditMode ? 'Cập nhật tour thành công!' : 'Thêm tour thành công!');
       navigate('/admin/tours');
     } catch (err) {
-      const msgs = errorMessages(err); // ví dụ: price: Giá tour tối thiểu là 100.000 Đ.
+      const msgs = errorMessages(err);
       setErrors(msgs);
-      notify.error('Lưu tour không thành công:\n' + msgs.join('\n')); // để không bị "bấm mà không thấy gì"
+      notify.error('Lưu tour không thành công:\n' + msgs.join('\n'));
     } finally {
       setSaving(false);
     }
   };
-
-  // Xử lý hủy
-  const handleCancel = () => {
-    navigate('/admin/tours');
-  };
-
-  // Giữ được giá trị hãng cũ nếu không nằm trong danh sách có sẵn
 
   return (
     <div className="admin-layout">
@@ -233,7 +274,9 @@ const AddTourPage = ({ isEdit = false }) => {
 
         {errors.length > 0 && (
           <div style={{ color: 'red', marginBottom: 16 }}>
-            {errors.map((msg) => <p key={msg}>⚠️ {msg}</p>)}
+            {errors.map((msg) => (
+              <p key={msg}>⚠️ {msg}</p>
+            ))}
           </div>
         )}
 
@@ -252,7 +295,7 @@ const AddTourPage = ({ isEdit = false }) => {
             />
           </div>
 
-          {/* Điểm đến + Loại tour (+ Quốc gia nếu ngoài nước) */}
+          {/* Điểm đến + Loại tour */}
           <div className="form-row">
             <div className="form-group">
               <label className="form-label">Điểm đến</label>
@@ -288,16 +331,25 @@ const AddTourPage = ({ isEdit = false }) => {
             </div>
           </div>
 
-          {/* Lịch trình / mô tả tour */}
+          {/* Mô tả tổng quan */}
           <div className="form-group">
-            <label className="form-label">Lịch trình / Mô tả tour</label>
+            <label className="form-label">Mô tả tổng quan</label>
             <textarea
               name="description"
               value={formData.description}
               onChange={handleChange}
-              placeholder={'VD:\nNgày 1: Đón khách tại sân bay, nhận phòng khách sạn...\nNgày 2: Tham quan...'}
+              placeholder="Giới thiệu chung về hành trình, điểm hấp dẫn..."
               className="form-textarea"
-              rows={8}
+              rows={5}
+            />
+          </div>
+
+          {/* Bộ soạn lịch trình từng ngày */}
+          <div className="form-group">
+            <label className="form-label">Lịch trình từng ngày</label>
+            <ItineraryEditor
+              items={formData.itinerary}
+              onChange={(next) => setFormData((prev) => ({ ...prev, itinerary: next }))}
             />
           </div>
 
@@ -312,6 +364,58 @@ const AddTourPage = ({ isEdit = false }) => {
               className="form-textarea"
               rows={4}
             />
+          </div>
+
+          {/* Bao gồm / Không bao gồm */}
+          <div className="form-row">
+            <div className="form-group">
+              <label className="form-label">Bao gồm (mỗi dòng một ý)</label>
+              <textarea
+                name="includes"
+                value={formData.includes}
+                onChange={handleChange}
+                placeholder={'Vé máy bay khứ hồi\nKhách sạn 4 sao\nCác bữa ăn theo chương trình'}
+                className="form-textarea"
+                rows={4}
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label">Không bao gồm (mỗi dòng một ý)</label>
+              <textarea
+                name="excludes"
+                value={formData.excludes}
+                onChange={handleChange}
+                placeholder={'Chi phí cá nhân\nTiền tip hướng dẫn viên'}
+                className="form-textarea"
+                rows={4}
+              />
+            </div>
+          </div>
+
+          {/* Cần mang theo / Lưu ý */}
+          <div className="form-row">
+            <div className="form-group">
+              <label className="form-label">Cần mang theo (mỗi dòng một ý)</label>
+              <textarea
+                name="what_to_bring"
+                value={formData.what_to_bring}
+                onChange={handleChange}
+                placeholder={'CCCD / Hộ chiếu còn hạn\nGiày thể thao đi bộ\nThuốc cá nhân'}
+                className="form-textarea"
+                rows={4}
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label">Lưu ý (mỗi dòng một ý)</label>
+              <textarea
+                name="notes"
+                value={formData.notes}
+                onChange={handleChange}
+                placeholder={'Có mặt trước giờ khởi hành 30 phút\nGiá trẻ em áp dụng theo quy định'}
+                className="form-textarea"
+                rows={4}
+              />
+            </div>
           </div>
 
           {/* Hình ảnh */}
@@ -352,7 +456,7 @@ const AddTourPage = ({ isEdit = false }) => {
             <div
               className="upload-area"
               onDrop={handleDrop}
-              onDragOver={handleDragOver}
+              onDragOver={(e) => e.preventDefault()}
               onClick={() => fileInputRef.current?.click()}
             >
               <FiUpload size={32} className="upload-icon" />
@@ -374,7 +478,12 @@ const AddTourPage = ({ isEdit = false }) => {
                 type="url"
                 value={imageUrl}
                 onChange={(e) => setImageUrl(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddImageUrl(); } }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddImageUrl();
+                  }
+                }}
                 placeholder="Hoặc dán link ảnh (https://...)"
                 className="form-input"
               />
@@ -384,47 +493,18 @@ const AddTourPage = ({ isEdit = false }) => {
             </div>
           </div>
 
-          {/* Ngày khởi hành */}
-          <div className="form-group">
-            <label className="form-label">Ngày khởi hành</label>
-            <div className="inline-add">
-              <input
-                type="date"
-                value={newDate}
-                onChange={(e) => setNewDate(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddDate(); } }}
-                className="form-input"
-              />
-              <button type="button" className="btn-inline-add" onClick={handleAddDate} disabled={!newDate}>
-                <FiPlus size={16} /> Thêm ngày
-              </button>
-            </div>
-            <input
-              type="number"
-              name="seats"
-              min="1"
-              max="500"
-              value={formData.seats}
-              onChange={handleChange}
-              placeholder="Số chỗ cho mỗi ngày mới thêm (để trống = 30 chỗ)"
-              className="form-input"
-              style={{ marginTop: 8 }}
-            />
-            {formData.dates.length > 0 ? (
-              <div className="date-chips">
-                {formData.dates.map((date) => (
-                  <span key={date} className="date-chip">
-                    {formatDate(date)}
-                    <button type="button" onClick={() => handleRemoveDate(date)} title="Xoá ngày">
-                      <FiX size={12} />
-                    </button>
-                  </span>
-                ))}
-              </div>
-            ) : (
-              <p className="field-hint">Chưa có ngày khởi hành nào.</p>
-            )}
-          </div>
+          {/* Lịch khởi hành + giờ/điểm tập trung + phân công nhân viên */}
+          <DepartureListEditor
+            departures={formData.departures}
+            seats={formData.seats}
+            newDate={newDate}
+            onNewDateChange={setNewDate}
+            onSeatsChange={handleChange}
+            onDeparturesChange={(next) =>
+              setFormData((prev) => ({ ...prev, departures: next }))
+            }
+            staffList={staffList}
+          />
 
           {/* Row 2 cột: Thời lượng + Hãng */}
           <div className="form-row">
@@ -451,7 +531,6 @@ const AddTourPage = ({ isEdit = false }) => {
                 placeholder="VD: Vietnam Airlines, Xe limousine..."
                 className="form-input"
               />
-              {/* Gợi ý sẵn, nhưng vẫn gõ được hãng khác (Korean Air, Tàu hoả...) */}
               <datalist id="airline-goi-y">
                 {AIRLINE_OPTIONS.map((opt) => (
                   <option key={opt} value={opt} />
@@ -488,9 +567,8 @@ const AddTourPage = ({ isEdit = false }) => {
             </div>
           </div>
 
-          {/* Buttons: Hủy + Xác nhận / Cập nhật */}
           <div className="form-buttons">
-            <button type="button" className="btn-cancel" onClick={handleCancel}>
+            <button type="button" className="btn-cancel" onClick={() => navigate('/admin/tours')}>
               Hủy
             </button>
             <button type="submit" className="btn-confirm" disabled={saving || processingImages}>

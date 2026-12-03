@@ -10,9 +10,15 @@ import {
   previewCancel,
   cancelBooking,
   deleteReview,
+  confirmRefund,
   TRANG_THAI_DON,
   PHUONG_THUC_TT
 } from '../../services/bookingService';
+import {
+  formatGio,
+  PHUONG_THUC_HOAN,
+  TRANG_THAI_HOAN,
+} from '../../utils/tripFormatters';
 import StarRating from '../common/StarRating';
 import { notify, confirmDialog, promptDialog } from '../common/feedback';
 import '../public/TransactionDetailPage.css'; // class màu trạng thái (status-*)
@@ -43,6 +49,9 @@ const CustomerDetailPage = () => {
   const [booking, setBooking] = useState(null);
   const [error, setError] = useState('');
   const [dangXuLy, setDangXuLy] = useState(false);
+  const [refundModalOpen, setRefundModalOpen] = useState(false);
+  const [refundMethod, setRefundMethod] = useState('CHUYEN_KHOAN');
+  const [refundTxnCode, setRefundTxnCode] = useState('');
 
   useEffect(() => {
     getBooking(id).then(setBooking).catch((err) => setError(err.message));
@@ -121,6 +130,31 @@ const CustomerDetailPage = () => {
     }, 'Đã gỡ đánh giá.');
   };
 
+  const openRefundModal = () => {
+    setRefundMethod('CHUYEN_KHOAN');
+    setRefundTxnCode('');
+    setRefundModalOpen(true);
+  };
+
+  const handleConfirmRefund = async (e) => {
+    e.preventDefault();
+    setDangXuLy(true);
+    try {
+      await confirmRefund(booking.id, {
+        phuong_thuc: refundMethod,
+        ma_giao_dich: refundTxnCode,
+      });
+      const fresh = await getBooking(booking.id);
+      setBooking(fresh);
+      setRefundModalOpen(false);
+      notify.success('Đã xác nhận hoàn tiền cho khách.');
+    } catch (err) {
+      notify.error(err.message);
+    } finally {
+      setDangXuLy(false);
+    }
+  };
+
   if (error || !booking) {
     return (
       <div className="admin-layout">
@@ -147,6 +181,15 @@ const CustomerDetailPage = () => {
   const choThanhToan = booking.trang_thai === 'CHO_THANH_TOAN';
   const daXacNhan = booking.trang_thai === 'DA_XAC_NHAN';
   const daKhoiHanh = new Date(booking.ngay_khoi_hanh) <= new Date();
+  const hoanTien = booking.hoan_tien;
+  const choHoanTien = hoanTien?.trang_thai === 'CHO_HOAN';
+  const ttHoan = hoanTien
+    ? TRANG_THAI_HOAN[hoanTien.trang_thai] || {
+        label: hoanTien.trang_thai_hien_thi || hoanTien.trang_thai,
+        className: hoanTien.trang_thai === 'DA_HOAN' ? 'refund-done' : 'refund-pending',
+      }
+    : null;
+  const gioTapTrung = formatGio(booking.gio_tap_trung);
 
   return (
     <div className="admin-layout">
@@ -178,6 +221,11 @@ const CustomerDetailPage = () => {
                 Huỷ đơn
               </button>
             )}
+            {choHoanTien && (
+              <button className="btn-refund-confirm" onClick={openRefundModal} disabled={dangXuLy}>
+                Đã hoàn tiền
+              </button>
+            )}
           </div>
 
           {/* Liên hệ */}
@@ -199,6 +247,8 @@ const CustomerDetailPage = () => {
               <Muc nhan="Tên tour">{booking.ten_tour}</Muc>
               <Muc nhan="Thời lượng">{booking.duration}</Muc>
               <Muc nhan="Khởi hành">{ngay(booking.ngay_khoi_hanh)} → {ngay(booking.ngay_ket_thuc)}</Muc>
+              {gioTapTrung && <Muc nhan="Giờ tập trung">{gioTapTrung}</Muc>}
+              {booking.diem_tap_trung && <Muc nhan="Điểm tập trung">{booking.diem_tap_trung}</Muc>}
               <Muc nhan="Số khách">
                 {booking.so_nguoi_lon} người lớn, {booking.so_tre_em} trẻ em, {booking.so_em_be} em bé
               </Muc>
@@ -216,6 +266,41 @@ const CustomerDetailPage = () => {
               )}
             </div>
           </div>
+
+          {/* Hoàn tiền (đơn đã huỷ có khoản hoàn) */}
+          {hoanTien && (
+            <div className="detail-section">
+              <div className="refund-admin-head">
+                <h3 className="detail-section-title" style={{ marginBottom: 0, borderBottom: 'none', paddingBottom: 0 }}>
+                  Thông tin hoàn tiền
+                </h3>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  {ttHoan && <span className={`refund-admin-badge ${ttHoan.className}`}>{ttHoan.label}</span>}
+                  {choHoanTien && (
+                    <button className="btn-refund-confirm" onClick={openRefundModal} disabled={dangXuLy}>
+                      Đã hoàn tiền
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="detail-grid" style={{ marginTop: 14 }}>
+                <Muc nhan="Số tiền hoàn" className="detail-value--price">
+                  {formatCurrency(hoanTien.so_tien ?? booking.so_tien_hoan ?? 0)}
+                </Muc>
+                <Muc nhan="Cách hoàn">
+                  {hoanTien.phuong_thuc
+                    ? PHUONG_THUC_HOAN[hoanTien.phuong_thuc] || hoanTien.phuong_thuc
+                    : 'Chưa xác nhận'}
+                </Muc>
+                <Muc nhan="Mã giao dịch hoàn" className="detail-value--code">
+                  {hoanTien.ma_giao_dich || '—'}
+                </Muc>
+                <Muc nhan="Ngày hoàn">
+                  {hoanTien.ngay_hoan ? ngayGio(hoanTien.ngay_hoan) : '—'}
+                </Muc>
+              </div>
+            </div>
+          )}
 
           {/* Hành khách */}
           <div className="detail-section">
@@ -260,6 +345,72 @@ const CustomerDetailPage = () => {
             )}
           </div>
         </div>
+
+        {refundModalOpen && (
+          <div
+            className="refund-modal-overlay"
+            onMouseDown={() => {
+              if (!dangXuLy) setRefundModalOpen(false);
+            }}
+          >
+            <div
+              className="refund-modal"
+              role="dialog"
+              aria-modal="true"
+              onMouseDown={(e) => e.stopPropagation()}
+            >
+              <h2 className="refund-modal-title">
+                Xác nhận đã hoàn tiền — Đơn #{booking.id}
+              </h2>
+              <p className="refund-modal-amount">
+                Số tiền hoàn cho khách:{' '}
+                <strong>{formatCurrency(hoanTien?.so_tien ?? booking.so_tien_hoan ?? 0)}</strong>
+              </p>
+
+              <form onSubmit={handleConfirmRefund} className="refund-modal-form">
+                <div className="refund-field">
+                  <label htmlFor="refund-method">Cách hoàn tiền</label>
+                  <select
+                    id="refund-method"
+                    value={refundMethod}
+                    onChange={(e) => setRefundMethod(e.target.value)}
+                    disabled={dangXuLy}
+                  >
+                    <option value="CHUYEN_KHOAN">Chuyển khoản</option>
+                    <option value="VNPAY">Hoàn qua VNPay</option>
+                    <option value="TIEN_MAT">Tiền mặt tại văn phòng</option>
+                  </select>
+                </div>
+
+                <div className="refund-field">
+                  <label htmlFor="refund-txn-code">Mã giao dịch / chứng từ hoàn</label>
+                  <input
+                    id="refund-txn-code"
+                    type="text"
+                    value={refundTxnCode}
+                    onChange={(e) => setRefundTxnCode(e.target.value)}
+                    placeholder="VD: FT261204123456"
+                    disabled={dangXuLy}
+                  />
+                </div>
+
+                <div className="refund-modal-actions">
+                  <button
+                    type="button"
+                    className="btn-refund-cancel"
+                    onClick={() => setRefundModalOpen(false)}
+                    disabled={dangXuLy}
+                  >
+                    Huỷ
+                  </button>
+                  <button type="submit" className="btn-refund-confirm" disabled={dangXuLy}>
+                    {dangXuLy ? 'Đang xử lý...' : 'Xác nhận đã hoàn tiền'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
       </main>
     </div>
   );

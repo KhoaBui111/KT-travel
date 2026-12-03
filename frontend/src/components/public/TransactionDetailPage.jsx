@@ -2,32 +2,23 @@ import React, { useEffect, useState } from 'react';
 import { useParams, Link, Navigate } from 'react-router-dom';
 import { FiChevronRight } from 'react-icons/fi';
 import Header from '../common/Header';
-import { formatCurrency } from '../../data/mockData';
 import {
   getBooking,
   previewCancel,
   cancelBooking,
   startVnpayPayment,
   reviewBooking,
-  TRANG_THAI_DON,
-  PHUONG_THUC_TT
 } from '../../services/bookingService';
+import { formatCurrency } from '../../data/mockData';
+import { formatNgayGio } from '../../utils/tripFormatters';
 import StarRating from '../common/StarRating';
 import { notify, confirmDialog, promptDialog } from '../common/feedback';
+import ElectronicTicket from './ElectronicTicket';
 import './TransactionDetailPage.css';
 
 /**
- * TransactionDetailPage - Chi tiết 1 đơn đặt tour + huỷ đơn
- * - GET  /api/bookings/<id>/          : thông tin đơn + hành khách
- * - GET  /api/bookings/<id>/cancel/   : xem trước phí huỷ (theo bảng chinh_sach_huy)
- * - POST /api/bookings/<id>/cancel/   : huỷ đơn, trả lại chỗ
- * - POST /api/bookings/<id>/vnpay/    : lấy link thanh toán VNPay (đơn VNPay đang chờ thanh toán)
+ * TransactionDetailPage - Chi tiết 1 đơn đặt tour (Vé điện tử) + huỷ / thanh toán / đánh giá
  */
-const ngay = (iso) => (iso ? new Date(iso).toLocaleDateString('vi-VN') : '—');
-const ngayGio = (iso) =>
-  iso ? new Date(iso).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
-const GIOI_TINH = { NAM: 'Nam', NU: 'Nữ', KHAC: 'Khác' };
-
 const TransactionDetailPage = () => {
   const { id } = useParams();
   const [booking, setBooking] = useState(null);
@@ -70,7 +61,7 @@ const TransactionDetailPage = () => {
       setBooking(await cancelBooking(booking.id, lyDo));
       notify.success('Đã huỷ đơn. Chỗ đã được trả lại cho tour.');
     } catch (err) {
-      notify.error(err.message); // vd: "Tour đã khởi hành, không thể huỷ đơn."
+      notify.error(err.message);
     } finally {
       setCancelling(false);
     }
@@ -79,14 +70,14 @@ const TransactionDetailPage = () => {
   const handlePay = async () => {
     setCancelling(true);
     try {
-      await startVnpayPayment(booking.id); // chuyển sang trang VNPay
+      await startVnpayPayment(booking.id);
     } catch (err) {
       notify.error(err.message);
       setCancelling(false);
     }
   };
 
-  // Đánh giá: chỉ đơn HOÀN THÀNH, mỗi đơn 1 lần (backend kiểm tra lại)
+  // Đánh giá: chỉ đơn HOÀN THÀNH, mỗi đơn 1 lần
   const handleReview = async (e) => {
     e.preventDefault();
     if (!soSao) {
@@ -105,7 +96,6 @@ const TransactionDetailPage = () => {
     }
   };
 
-  // Không tìm thấy / không phải đơn của mình
   if (error) {
     return (
       <div className="transaction-detail-page">
@@ -122,101 +112,50 @@ const TransactionDetailPage = () => {
     return (
       <div className="transaction-detail-page">
         <Header isLoggedIn={true} />
-        <div className="container txn-not-found"><h2>Đang tải...</h2></div>
+        <div className="container txn-not-found">
+          <h2>Đang tải...</h2>
+        </div>
       </div>
     );
   }
 
-  const tt = TRANG_THAI_DON[booking.trang_thai] || { label: booking.trang_thai };
   const huyDuoc = ['CHO_THANH_TOAN', 'DA_XAC_NHAN'].includes(booking.trang_thai);
-
-  // Danh sách các field hiển thị
-  const fields = [
-    { label: 'Mã đơn', value: `#${booking.id}` },
-    { label: 'Tình trạng', value: tt.label, className: tt.className },
-    { label: 'Tên tour', value: booking.ten_tour },
-    { label: 'Thời lượng', value: booking.duration },
-    { label: 'Khởi hành', value: `${ngay(booking.ngay_khoi_hanh)} → ${ngay(booking.ngay_ket_thuc)}` },
-    { label: 'Người liên hệ', value: booking.ho_ten_lien_he },
-    { label: 'Số điện thoại', value: booking.sdt_lien_he },
-    { label: 'Email', value: booking.email_lien_he },
-    {
-      label: 'Số khách',
-      value: `${booking.so_nguoi_lon} người lớn, ${booking.so_tre_em} trẻ em, ${booking.so_em_be} em bé`
-    },
-    { label: 'Thanh toán', value: PHUONG_THUC_TT[booking.phuong_thuc_tt] },
-    { label: 'Tổng tiền', value: formatCurrency(booking.tong_tien) },
-    { label: 'Ngày đặt', value: ngayGio(booking.ngay_dat) },
-    ...(booking.trang_thai === 'CHO_THANH_TOAN'
-      ? [{ label: 'Giữ chỗ đến', value: ngayGio(booking.han_giu_cho) }]
-      : []),
-    ...(booking.trang_thai === 'DA_HUY'
-      ? [
-          { label: 'Ngày huỷ', value: ngayGio(booking.ngay_huy) },
-          { label: 'Lý do huỷ', value: booking.ly_do_huy || '—' },
-          { label: 'Phí huỷ', value: formatCurrency(booking.phi_huy || 0) },
-          { label: 'Tiền hoàn', value: formatCurrency(booking.so_tien_hoan || 0) }
-        ]
-      : [])
-  ];
 
   return (
     <div className="transaction-detail-page">
-      {/* Header - đã đăng nhập */}
       <Header isLoggedIn={true} />
 
       <div className="container">
-        {/* Breadcrumb */}
-        <nav className="breadcrumb">
+        <nav className="breadcrumb no-print">
           <Link to="/history" className="breadcrumb-link">Lịch sử đặt tour</Link>
           <FiChevronRight className="breadcrumb-sep" />
-          <span className="breadcrumb-current">Đơn #{booking.id}</span>
+          <span className="breadcrumb-current">Vé điện tử #{booking.id}</span>
         </nav>
 
-        <h1 className="txn-detail-heading">Thông tin đơn đặt tour</h1>
-
-        {/* Box thông tin */}
-        <div className="txn-info-box">
-          {fields.map((field) => (
-            <div className="txn-field" key={field.label}>
-              <span className="txn-field-label">{field.label}</span>
-              <span className={`txn-field-value ${field.className || ''}`}>{field.value}</span>
-            </div>
-          ))}
-        </div>
-
-        {/* Danh sách hành khách */}
-        <h2 className="txn-detail-heading">Hành khách</h2>
-        <div className="txn-info-box">
-          {booking.hanh_khach.map((hk) => (
-            <div className="txn-field" key={hk.ma_hk}>
-              <span className="txn-field-label">
-                {hk.ho_ten} · {hk.nhom} · {ngay(hk.ngay_sinh)}
-                {hk.gioi_tinh ? ` · ${GIOI_TINH[hk.gioi_tinh]}` : ''}
-              </span>
-              <span className="txn-field-value">
-                {hk.don_gia > 0 ? formatCurrency(hk.don_gia) : 'Miễn phí'}
-              </span>
-            </div>
-          ))}
-        </div>
+        <ElectronicTicket booking={booking} />
 
         {/* Đánh giá tour (đơn đã hoàn thành) */}
         {booking.trang_thai === 'HOAN_THANH' && (
-          <>
+          <div className="no-print">
             <h2 className="txn-detail-heading">Đánh giá chuyến đi</h2>
-            <div className="txn-info-box">
+            <div className="txn-info-box" style={{ padding: 24 }}>
               {booking.danh_gia ? (
                 <div>
                   <StarRating value={booking.danh_gia.so_sao} />
-                  <span style={{ marginLeft: 8, color: '#888' }}>{ngayGio(booking.danh_gia.ngay_danh_gia)}</span>
-                  {booking.danh_gia.noi_dung && <p style={{ marginBottom: 0 }}>{booking.danh_gia.noi_dung}</p>}
+                  <span style={{ marginLeft: 8, color: '#888' }}>
+                    {formatNgayGio(booking.danh_gia.ngay_danh_gia)}
+                  </span>
+                  {booking.danh_gia.noi_dung && (
+                    <p style={{ marginBottom: 0, marginTop: 8 }}>{booking.danh_gia.noi_dung}</p>
+                  )}
                 </div>
               ) : (
                 <form onSubmit={handleReview} style={{ display: 'grid', gap: 12 }}>
                   <div>
                     <StarRating value={soSao} onChange={setSoSao} size={28} />
-                    <span style={{ marginLeft: 8 }}>{soSao ? `${soSao}/5 sao` : 'Chọn số sao'}</span>
+                    <span style={{ marginLeft: 8 }}>
+                      {soSao ? `${soSao}/5 sao` : 'Chọn số sao'}
+                    </span>
                   </div>
                   <textarea
                     rows={3}
@@ -226,23 +165,28 @@ const TransactionDetailPage = () => {
                     onChange={(e) => setNoiDung(e.target.value)}
                     style={{ padding: 10, borderRadius: 8, border: '1px solid #ddd', font: 'inherit' }}
                   />
-                  <button type="submit" className="txn-back-btn" disabled={cancelling}
-                    style={{ border: 'none', cursor: 'pointer', justifySelf: 'start' }}>
+                  <button
+                    type="submit"
+                    className="txn-back-btn"
+                    disabled={cancelling}
+                    style={{ border: 'none', cursor: 'pointer', justifySelf: 'start' }}
+                  >
                     Gửi đánh giá
                   </button>
                 </form>
               )}
             </div>
-          </>
+          </div>
         )}
 
-        {/* Nút quay lại + huỷ đơn */}
-        <div className="txn-actions" style={{ gap: 12 }}>
+        {/* Nút thao tác */}
+        <div className="txn-actions no-print" style={{ gap: 12, flexWrap: 'wrap' }}>
           <Link to="/history" className="txn-back-btn">
             ← Quay lại lịch sử
           </Link>
           {booking.trang_thai === 'CHO_THANH_TOAN' && booking.phuong_thuc_tt === 'VNPAY' && (
             <button
+              type="button"
               className="txn-back-btn"
               style={{ background: '#005BAA', border: 'none', cursor: 'pointer' }}
               onClick={handlePay}
@@ -253,6 +197,7 @@ const TransactionDetailPage = () => {
           )}
           {huyDuoc && (
             <button
+              type="button"
               className="txn-back-btn"
               style={{ background: 'var(--red, #e53935)', border: 'none', cursor: 'pointer' }}
               onClick={handleCancel}

@@ -1,0 +1,141 @@
+/* ============================================
+   ItineraryEditor - Bộ soạn lịch trình từng ngày
+   ============================================ */
+
+.itinerary-editor {
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 16px;
+  background: #fafafa;
+}
+
+.itinerary-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.itinerary-editor-count {
+  font-size: 13px;
+  font-weight: 600;
+  color: #666;
+}
+
+.itinerary-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.itinerary-editor-actions .btn-inline-add {
+  height: 36px;
+  font-size: 13px;
+  padding: 0 14px;
+}
+
+.btn-itinerary-secondary {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: var(--dark-navy);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.btn-itinerary-secondary:hover {
+  background: #f1f5f9;
+}
+
+.itinerary-editor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.itinerary-editor-card {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.itinerary-card-top {
+  display: grid;
+  grid-template-columns: 80px 1.4fr 1fr auto;
+  gap: 10px;
+  align-items: end;
+}
+
+.itinerary-card-top label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #555;
+  margin-bottom: 4px;
+}
+
+.itinerary-day-input {
+  text-align: center;
+  padding: 9px 10px;
+}
+
+.itinerary-card-top .form-input {
+  padding: 9px 12px;
+}
+
+.itinerary-card-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-itinerary-icon {
+  width: 34px;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s;
+}
+
+.btn-itinerary-icon:hover:not(:disabled) {
+  background: #e2e8f0;
+  color: var(--dark-navy);
+}
+
+.btn-itinerary-icon:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn-itinerary-icon.is-danger {
+  color: #dc2626;
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.btn-itinerary-icon.is-danger:hover {
+  background: #fee2e2;
+}
+
+@media (max-width: 768px) {
+  .itinerary-card-top {
+    grid-template-columns: 1fr;
+  }
+
+  .itinerary-card-controls {
+    justify-content: flex-end;
+  }
+}

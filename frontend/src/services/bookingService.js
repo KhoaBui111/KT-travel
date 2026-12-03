@@ -70,6 +70,14 @@ export const getMyBookings = (loc = {}) => {
 
 export const getBooking = (id) => request(`/bookings/${id}/`);
 
+// Tra cứu đơn không cần đăng nhập bằng mã đơn + số điện thoại liên hệ
+export const lookupBooking = (maDon, soDienThoai) =>
+  request('/bookings/lookup/', {
+    method: 'POST',
+    body: { ma_don: Number(maDon), so_dien_thoai: String(soDienThoai || '').trim() },
+    auth: false,
+  });
+
 // Huỷ đơn: xem trước phí huỷ (GET) rồi mới huỷ thật (POST)
 export const previewCancel = (id) => request(`/bookings/${id}/cancel/`);
 
@@ -111,6 +119,16 @@ export const confirmPayment = (id, maGiaoDich) =>
 // Tour đã đi xong -> đơn "Hoàn thành"
 export const completeBooking = (id) =>
   request(`/bookings/${id}/complete/`, { method: 'POST' });
+
+// Admin xác nhận đã hoàn tiền cho khách sau khi huỷ đơn
+export const confirmRefund = (id, { phuong_thuc, ma_giao_dich }) =>
+  request(`/bookings/${id}/refund/`, {
+    method: 'POST',
+    body: {
+      phuong_thuc,
+      ma_giao_dich: (ma_giao_dich || '').trim(),
+    },
+  });
 
 // Thống kê doanh thu (admin). Không truyền tu/den -> 12 tháng gần nhất
 export const getStats = (loc = {}) => {

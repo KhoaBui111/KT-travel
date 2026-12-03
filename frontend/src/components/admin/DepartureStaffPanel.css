@@ -1,0 +1,109 @@
+/* ============================================
+   DepartureStaffPanel - Phân công nhân viên trong lịch khởi hành
+   ============================================ */
+
+.dep-staff-panel {
+  margin-top: 10px;
+  padding: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+.dep-staff-loading,
+.dep-staff-empty {
+  font-size: 13px;
+  color: #64748b;
+  margin: 0 0 10px 0;
+}
+
+.dep-staff-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.dep-staff-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  background: #fff;
+  border: 1px solid #dbeafe;
+  border-radius: 8px;
+}
+
+.dep-staff-chip-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--dark-navy);
+}
+
+.dep-staff-role {
+  background: #e0f2fe;
+  color: #0369a1;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.dep-staff-phone {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #475569;
+  font-size: 12px;
+}
+
+.dep-staff-remove {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.dep-staff-remove:hover:not(:disabled) {
+  background: #fee2e2;
+}
+
+.dep-staff-form {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.dep-staff-form .form-select {
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+.dep-staff-form .btn-inline-add {
+  height: 38px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+@media (max-width: 768px) {
+  .dep-staff-form {
+    grid-template-columns: 1fr;
+  }
+
+  .dep-staff-form .btn-inline-add {
+    width: 100%;
+    justify-content: center;
+  }
+}
