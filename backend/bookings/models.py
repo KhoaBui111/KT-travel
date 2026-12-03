@@ -180,3 +180,51 @@ class DanhGia(models.Model):
 
     def __str__(self):
         return f"{self.so_sao}★ - đơn #{self.don_id}"
+
+
+class HoanTien(models.Model):
+    """Ghi nhận việc trả lại tiền cho khách sau khi huỷ đơn đã thanh toán (quan hệ 1 - 0..1).
+
+    Huỷ đơn có so_tien_hoan > 0 -> hệ thống tạo dòng CHO_HOAN.
+    Admin chuyển tiền xong, bấm "Đã hoàn tiền" -> DA_HOAN (+ cách hoàn, mã giao dịch, ai xử lý).
+    """
+
+    class TrangThai(models.TextChoices):
+        CHO_HOAN = "CHO_HOAN", "Chờ hoàn tiền"
+        DA_HOAN = "DA_HOAN", "Đã hoàn tiền"
+
+    class PhuongThuc(models.TextChoices):
+        VNPAY = "VNPAY", "Hoàn qua VNPay"
+        CHUYEN_KHOAN = "CHUYEN_KHOAN", "Chuyển khoản"
+        TIEN_MAT = "TIEN_MAT", "Tiền mặt tại văn phòng"
+
+    ma_hoan_tien = models.AutoField(primary_key=True)
+    so_tien = models.DecimalField(max_digits=14, decimal_places=0)
+    trang_thai = models.CharField(
+        max_length=20, choices=TrangThai.choices, default=TrangThai.CHO_HOAN
+    )
+    phuong_thuc = models.CharField(
+        max_length=20, choices=PhuongThuc.choices, null=True, blank=True
+    )
+    ma_giao_dich = models.CharField(max_length=100, null=True, blank=True)
+    ngay_tao = models.DateTimeField(default=timezone.now)
+    ngay_hoan = models.DateTimeField(null=True, blank=True)
+    don = models.OneToOneField(
+        DonDatTour, on_delete=models.PROTECT, db_column="ma_don", related_name="hoan_tien"
+    )
+    nguoi_xu_ly = models.ForeignKey(
+        TaiKhoan, on_delete=models.PROTECT, db_column="ma_tk_xu_ly",
+        null=True, blank=True, related_name="+",
+    )
+
+    class Meta:
+        db_table = "hoan_tien"
+        ordering = ["-ngay_tao"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(so_tien__gt=0), name="hoan_tien_so_tien_duong"
+            ),
+        ]
+
+    def __str__(self):
+        return f"Hoàn {self.so_tien} - đơn #{self.don_id} ({self.get_trang_thai_display()})"
