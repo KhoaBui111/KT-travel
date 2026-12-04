@@ -23,6 +23,7 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from . import emails
 from .models import DonDatTour, ThanhToan
 
 GIO_VN = ZoneInfo("Asia/Ho_Chi_Minh")  # VNPay yêu cầu thời gian theo GMT+7
@@ -144,6 +145,7 @@ def xu_ly_ket_qua(params):
         if thanh_cong and don.trang_thai == DonDatTour.TrangThai.CHO_THANH_TOAN:
             don.trang_thai = DonDatTour.TrangThai.DA_XAC_NHAN
             don.save(update_fields=["trang_thai"])
+            transaction.on_commit(lambda: emails.gui_email_thanh_toan(don))
         tt.don = don
     return "00", "Confirm Success", tt
 

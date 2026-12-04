@@ -1,0 +1,14 @@
+<p>Xin chào {{ don.ho_ten_lien_he }},</p>
+<p>KT Travel đã nhận đặt tour của bạn.</p>
+<ul>
+  <li>Mã đơn: #{{ don.pk }}</li>
+  <li>Tour: {{ don.lich_khoi_hanh.tour.ten_tour }}</li>
+  <li>Ngày khởi hành: {{ don.lich_khoi_hanh.ngay_khoi_hanh|date:'d/m/Y' }}</li>
+  <li>Giờ tập trung: {{ don.lich_khoi_hanh.gio_tap_trung|default:'Chưa cập nhật' }}</li>
+  <li>Điểm tập trung: {{ don.lich_khoi_hanh.diem_tap_trung|default:'Chưa cập nhật' }}</li>
+  <li>Số khách: {{ don.so_nguoi_lon }} người lớn, {{ don.so_tre_em }} trẻ em,
+    {{ don.so_em_be }} em bé</li>
+  <li>Tổng tiền: {{ don.tong_tien }} VND</li>
+  <li>Hạn thanh toán: {{ don.han_giu_cho|date:'d/m/Y H:i' }}</li>
+</ul>
+<p><a href="{{ lien_ket }}">Xem chi tiết đơn</a></p>

@@ -32,6 +32,7 @@ from rest_framework.exceptions import ValidationError
 
 from tours.models import LichKhoiHanh, PhanCong
 
+from . import emails
 from .models import (
     ChinhSachHuy,
     DanhGia,
@@ -177,6 +178,7 @@ def dat_tour(tai_khoan, data):
     LichKhoiHanh.objects.filter(pk=lkh.pk).update(
         so_cho_da_dat=F("so_cho_da_dat") + gia["so_cho_can"]
     )
+    transaction.on_commit(lambda: emails.gui_email_dat_tour(don))
     return don
 
 
@@ -229,6 +231,7 @@ def _huy_va_tra_cho(don, ly_do, phi_huy, so_tien_hoan):
     )
     if don.so_tien_hoan > 0:
         HoanTien.objects.create(don=don, so_tien=don.so_tien_hoan)
+    transaction.on_commit(lambda: emails.gui_email_huy_don(don))
     return don
 
 
@@ -288,6 +291,7 @@ def xac_nhan_thanh_toan(ma_don, ma_giao_dich=None):
     )
     don.trang_thai = DonDatTour.TrangThai.DA_XAC_NHAN
     don.save(update_fields=["trang_thai"])
+    transaction.on_commit(lambda: emails.gui_email_thanh_toan(don))
     return don
 
 
@@ -348,6 +352,7 @@ def xac_nhan_da_hoan(ma_don, nguoi_xu_ly, phuong_thuc, ma_giao_dich=None):
     hoan_tien.ngay_hoan = timezone.now()
     hoan_tien.nguoi_xu_ly = nguoi_xu_ly
     hoan_tien.save()
+    transaction.on_commit(lambda: emails.gui_email_hoan_tien(hoan_tien))
     return hoan_tien
 
 

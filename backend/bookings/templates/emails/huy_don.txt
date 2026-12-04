@@ -1,0 +1,6 @@
+Xin chào {{ don.ho_ten_lien_he }},
+
+Đơn #{{ don.pk }} đã được huỷ.
+{% if co_tien_hoan %}Số tiền hoàn: {{ don.so_tien_hoan }} VND. Khoản hoàn đang chờ xử lý.
+{% else %}Đơn này không có khoản tiền cần hoàn.
+{% endif %}Chi tiết đơn: {{ lien_ket }}

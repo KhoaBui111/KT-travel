@@ -1,0 +1,7 @@
+Xin chào {{ don.ho_ten_lien_he }},
+
+KT Travel đã xác nhận hoàn tiền cho đơn #{{ don.pk }}.
+Số tiền: {{ hoan_tien.so_tien }} VND
+Phương thức: {{ phuong_thuc_hien_thi }}
+Mã giao dịch: {{ hoan_tien.ma_giao_dich|default:'Không có' }}
+Chi tiết đơn: {{ lien_ket }}

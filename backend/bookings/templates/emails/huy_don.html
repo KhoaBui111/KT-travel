@@ -1,0 +1,8 @@
+<p>Xin chào {{ don.ho_ten_lien_he }},</p>
+<p>Đơn #{{ don.pk }} đã được huỷ.</p>
+{% if co_tien_hoan %}
+<p>Số tiền hoàn: {{ don.so_tien_hoan }} VND. Khoản hoàn đang chờ xử lý.</p>
+{% else %}
+<p>Đơn này không có khoản tiền cần hoàn.</p>
+{% endif %}
+<p><a href="{{ lien_ket }}">Xem chi tiết đơn</a></p>
