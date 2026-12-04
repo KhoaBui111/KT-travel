@@ -1,6 +1,8 @@
-from datetime import date, timedelta
+from datetime import date, time, timedelta
+from unittest.mock import patch
 from urllib.parse import parse_qsl, urlparse
 
+from django.core import mail
 from django.db import IntegrityError, transaction
 from django.test import override_settings
 from django.utils import timezone
@@ -12,7 +14,7 @@ from accounts.models import TaiKhoan
 from accounts.token import tao_token
 from tours.models import LichKhoiHanh, NhanVien, PhanCong, Tour
 
-from . import services, vnpay
+from . import emails, services, vnpay
 from .models import DonDatTour, HoanTien, NhomTuoi, ThamSo, ThanhToan
 
 
@@ -580,6 +582,166 @@ class HoanTienTest(DatTourBase):
             services.xac_nhan_da_hoan(
                 don_thu_hai, self.admin, "CHUYEN_KHOAN", "  FT-TRUNG  "
             )
+
+
+@override_settings(
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    FRONTEND_URL="https://kt-travel.test",
+)
+class BookingEmailTest(DatTourBase):
+    class InlineThread:
+        def __init__(self, target, args, daemon):
+            if not daemon:
+                raise AssertionError("Email worker must run as a daemon thread.")
+            self.target = target
+            self.args = args
+
+        def start(self):
+            self.target(*self.args)
+
+    def setUp(self):
+        super().setUp()
+        self.thread_patcher = patch("bookings.emails.Thread", self.InlineThread)
+        self.thread_patcher.start()
+        self.addCleanup(self.thread_patcher.stop)
+
+    def tao_don(self, **them):
+        with self.captureOnCommitCallbacks(execute=True) as callbacks:
+            response = self.client.post(
+                self.url, self.du_lieu(30, **them), format="json", **self.auth
+            )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(len(callbacks), 1)
+        don_id = response.data["id"]
+        mail.outbox.clear()
+        return don_id
+
+    def test_booking_email_has_trip_details_recipient_and_transaction_link(self):
+        self.lkh.gio_tap_trung = time(6, 30)
+        self.lkh.diem_tap_trung = "Bến xe Miền Đông"
+        self.lkh.save(update_fields=["gio_tap_trung", "diem_tap_trung"])
+
+        with self.captureOnCommitCallbacks(execute=True) as callbacks:
+            response = self.client.post(self.url, self.du_lieu(30), format="json", **self.auth)
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(len(callbacks), 1)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["a@gmail.com"])
+        self.assertIn("Đà Lạt 3N2Đ", mail.outbox[0].body)
+        self.assertIn(self.ngay_di.strftime("%d/%m/%Y"), mail.outbox[0].body)
+        self.assertIn("Hạn thanh toán:", mail.outbox[0].body)
+        self.assertIn("Bến xe Miền Đông", mail.outbox[0].body)
+        self.assertIn("2.000.000 đ", mail.outbox[0].body)
+        self.assertIn("/transaction/", mail.outbox[0].body)
+        self.assertEqual(mail.outbox[0].alternatives[0][1], "text/html")
+
+    def test_booking_email_falls_back_to_account_email(self):
+        don = DonDatTour.objects.get(pk=self.tao_don())
+        don.email_lien_he = ""
+
+        emails.gui_email_dat_tour(don)
+
+        self.assertEqual(mail.outbox[0].to, [self.khach.email])
+
+    def test_vnpay_ipn_and_return_send_one_paid_email(self):
+        don_id = self.tao_don()
+        don = DonDatTour.objects.get(pk=don_id)
+        tt = ThanhToan.objects.create(
+            don=don,
+            so_tien=don.tong_tien,
+            phuong_thuc=DonDatTour.PhuongThuc.VNPAY,
+            ma_giao_dich="EMAIL-TEST-TXN",
+        )
+        result = {
+            "vnp_TxnRef": tt.ma_giao_dich,
+            "vnp_Amount": str(int(tt.so_tien) * 100),
+            "vnp_ResponseCode": "00",
+            "vnp_TransactionStatus": "00",
+        }
+
+        with patch("bookings.vnpay.kiem_tra_chu_ky", return_value=True):
+            with self.captureOnCommitCallbacks(execute=True) as callbacks:
+                ipn = self.client.get("/api/bookings/vnpay/ipn/", result)
+                returned = self.client.get("/api/bookings/vnpay/return/", result)
+                repeated_ipn = self.client.get("/api/bookings/vnpay/ipn/", result)
+
+        self.assertEqual(ipn.data["RspCode"], "00")
+        self.assertTrue(returned.data["thanh_cong"])
+        self.assertEqual(repeated_ipn.data["RspCode"], "02")
+        self.assertEqual(len(callbacks), 1)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["a@gmail.com"])
+        self.assertIn("thanh toán thành công", mail.outbox[0].body)
+        self.assertIn("2.000.000 đ", mail.outbox[0].body)
+
+    def test_admin_payment_confirmation_sends_one_paid_email(self):
+        don_id = self.tao_don(phuong_thuc_tt="CHUYEN_KHOAN")
+        _, admin = dang_nhap("admin-booking-email@kt.vn", "QUAN_TRI")
+
+        with self.captureOnCommitCallbacks(execute=True) as callbacks:
+            response = self.client.post(
+                f"{self.url}{don_id}/confirm-payment/",
+                {"ma_giao_dich": "BANK-EMAIL-1"},
+                format="json",
+                **admin,
+            )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual(len(callbacks), 1)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["a@gmail.com"])
+        self.assertIn("/transaction/", mail.outbox[0].body)
+
+    def test_cancel_and_refund_confirmation_send_each_event_once(self):
+        don_id = self.tao_don()
+        DonDatTour.objects.filter(pk=don_id).update(trang_thai="DA_XAC_NHAN")
+
+        with self.captureOnCommitCallbacks(execute=True) as callbacks:
+            services.huy_don(don_id, "Customer cancellation")
+
+        self.assertEqual(len(callbacks), 1)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["a@gmail.com"])
+        self.assertIn("Customer cancellation", mail.outbox[0].body)
+        self.assertIn("2.000.000 đ", mail.outbox[0].body)
+        self.assertIn("Khoản hoàn đang chờ xử lý", mail.outbox[0].body)
+        admin, _ = dang_nhap("refund-booking-email@kt.vn", "QUAN_TRI")
+
+        with self.captureOnCommitCallbacks(execute=True) as callbacks:
+            services.xac_nhan_da_hoan(
+                don_id, admin, "CHUYEN_KHOAN", "REFUND-EMAIL-1"
+            )
+
+        self.assertEqual(len(callbacks), 1)
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(mail.outbox[1].to, ["a@gmail.com"])
+        self.assertIn("2.000.000 đ", mail.outbox[1].body)
+        self.assertIn("Chuyển khoản", mail.outbox[1].body)
+        self.assertIn("REFUND-EMAIL-1", mail.outbox[1].body)
+
+    def test_expired_order_email_explains_automatic_cancellation(self):
+        don_id = self.tao_don()
+        DonDatTour.objects.filter(pk=don_id).update(
+            han_giu_cho=timezone.now() - timedelta(minutes=1)
+        )
+
+        with self.captureOnCommitCallbacks(execute=True) as callbacks:
+            self.assertEqual(services.huy_don_qua_han(), 1)
+
+        self.assertEqual(len(callbacks), 1)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("đã bị huỷ do quá hạn thanh toán", mail.outbox[0].body)
+
+    def test_smtp_failure_does_not_fail_booking_request(self):
+        with patch("bookings.emails.EmailMultiAlternatives.send", side_effect=OSError):
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(
+                    self.url, self.du_lieu(30), format="json", **self.auth
+                )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(DonDatTour.objects.count(), 1)
 
 
 class APIThongTinChuyenDiTest(DatTourBase):

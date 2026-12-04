@@ -32,6 +32,7 @@ from rest_framework.exceptions import ValidationError
 
 from tours.models import LichKhoiHanh, PhanCong
 
+from . import emails
 from .models import (
     ChinhSachHuy,
     DanhGia,
@@ -177,6 +178,7 @@ def dat_tour(tai_khoan, data):
     LichKhoiHanh.objects.filter(pk=lkh.pk).update(
         so_cho_da_dat=F("so_cho_da_dat") + gia["so_cho_can"]
     )
+    transaction.on_commit(lambda: emails.gui_email_dat_tour(don))
     return don
 
 
@@ -215,7 +217,7 @@ def tinh_phi_huy(don, hom_nay=None):
 
 
 @transaction.atomic
-def _huy_va_tra_cho(don, ly_do, phi_huy, so_tien_hoan):
+def _huy_va_tra_cho(don, ly_do, phi_huy, so_tien_hoan, tu_dong=False):
     so_cho = don.hanh_khach.filter(nhom__chiem_cho=True).count()
 
     don.trang_thai = DonDatTour.TrangThai.DA_HUY
@@ -229,6 +231,7 @@ def _huy_va_tra_cho(don, ly_do, phi_huy, so_tien_hoan):
     )
     if don.so_tien_hoan > 0:
         HoanTien.objects.create(don=don, so_tien=don.so_tien_hoan)
+    transaction.on_commit(lambda: emails.gui_email_huy_don(don, tu_dong=tu_dong))
     return don
 
 
@@ -249,7 +252,13 @@ def _tu_huy_don_het_han(ma_don, han_kiem_tra):
     ).first()
     if don is None:
         return False
-    _huy_va_tra_cho(don, "Quá hạn giữ chỗ - hệ thống tự huỷ", Decimal(0), Decimal(0))
+    _huy_va_tra_cho(
+        don,
+        "Quá hạn giữ chỗ - hệ thống tự huỷ",
+        Decimal(0),
+        Decimal(0),
+        tu_dong=True,
+    )
     return True
 
 
@@ -288,6 +297,7 @@ def xac_nhan_thanh_toan(ma_don, ma_giao_dich=None):
     )
     don.trang_thai = DonDatTour.TrangThai.DA_XAC_NHAN
     don.save(update_fields=["trang_thai"])
+    transaction.on_commit(lambda: emails.gui_email_thanh_toan(don))
     return don
 
 
@@ -348,6 +358,7 @@ def xac_nhan_da_hoan(ma_don, nguoi_xu_ly, phuong_thuc, ma_giao_dich=None):
     hoan_tien.ngay_hoan = timezone.now()
     hoan_tien.nguoi_xu_ly = nguoi_xu_ly
     hoan_tien.save()
+    transaction.on_commit(lambda: emails.gui_email_hoan_tien(hoan_tien))
     return hoan_tien
 
 

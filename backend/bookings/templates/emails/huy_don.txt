@@ -1,0 +1,7 @@
+Xin chào {{ don.ho_ten_lien_he }},
+
+{% if tu_dong_huy %}Đơn #{{ don.pk }} đã bị huỷ do quá hạn thanh toán.
+{% else %}Đơn #{{ don.pk }} đã được huỷ. Lý do: {{ ly_do_huy|default:'Không có' }}.
+{% endif %}{% if co_tien_hoan %}Số tiền hoàn: {{ so_tien_hoan_hien_thi }}. Khoản hoàn đang chờ xử lý.
+{% else %}Đơn này không có khoản tiền cần hoàn.
+{% endif %}Chi tiết đơn: {{ lien_ket }}

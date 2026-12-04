@@ -1,0 +1,8 @@
+<p>Xin chào {{ don.ho_ten_lien_he }},</p>
+<p>KT Travel đã xác nhận hoàn tiền cho đơn #{{ don.pk }}.</p>
+<ul>
+  <li>Số tiền: {{ so_tien_hien_thi }}</li>
+  <li>Phương thức: {{ phuong_thuc_hien_thi }}</li>
+  <li>Mã giao dịch: {{ hoan_tien.ma_giao_dich|default:'Không có' }}</li>
+</ul>
+<p><a href="{{ lien_ket }}">Xem chi tiết đơn</a></p>
