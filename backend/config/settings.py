@@ -189,7 +189,7 @@ FRONTEND_URL = os.environ.get("FRONTEND_URL", "https://kt-travel.vercel.app")
 REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "tra_cuu_don": "5/min",
-        "password_reset": "3/10m",
+        "password_reset": "3/h",
     },
 }
 
