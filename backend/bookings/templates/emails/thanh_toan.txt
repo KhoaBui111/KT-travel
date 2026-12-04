@@ -1,5 +1,5 @@
 Xin chào {{ don.ho_ten_lien_he }},
 
 KT Travel đã xác nhận thanh toán thành công cho đơn #{{ don.pk }}.
-Số tiền: {{ so_tien }} VND
+Số tiền: {{ so_tien_hien_thi }}
 Chi tiết đơn: {{ lien_ket }}

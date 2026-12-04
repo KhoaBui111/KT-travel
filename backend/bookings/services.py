@@ -217,7 +217,7 @@ def tinh_phi_huy(don, hom_nay=None):
 
 
 @transaction.atomic
-def _huy_va_tra_cho(don, ly_do, phi_huy, so_tien_hoan):
+def _huy_va_tra_cho(don, ly_do, phi_huy, so_tien_hoan, tu_dong=False):
     so_cho = don.hanh_khach.filter(nhom__chiem_cho=True).count()
 
     don.trang_thai = DonDatTour.TrangThai.DA_HUY
@@ -231,7 +231,7 @@ def _huy_va_tra_cho(don, ly_do, phi_huy, so_tien_hoan):
     )
     if don.so_tien_hoan > 0:
         HoanTien.objects.create(don=don, so_tien=don.so_tien_hoan)
-    transaction.on_commit(lambda: emails.gui_email_huy_don(don))
+    transaction.on_commit(lambda: emails.gui_email_huy_don(don, tu_dong=tu_dong))
     return don
 
 
@@ -252,7 +252,13 @@ def _tu_huy_don_het_han(ma_don, han_kiem_tra):
     ).first()
     if don is None:
         return False
-    _huy_va_tra_cho(don, "Quá hạn giữ chỗ - hệ thống tự huỷ", Decimal(0), Decimal(0))
+    _huy_va_tra_cho(
+        don,
+        "Quá hạn giữ chỗ - hệ thống tự huỷ",
+        Decimal(0),
+        Decimal(0),
+        tu_dong=True,
+    )
     return True
 
 

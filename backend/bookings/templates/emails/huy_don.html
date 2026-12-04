@@ -1,7 +1,11 @@
 <p>Xin chào {{ don.ho_ten_lien_he }},</p>
-<p>Đơn #{{ don.pk }} đã được huỷ.</p>
+{% if tu_dong_huy %}
+<p>Đơn #{{ don.pk }} đã bị huỷ do quá hạn thanh toán.</p>
+{% else %}
+<p>Đơn #{{ don.pk }} đã được huỷ. Lý do: {{ ly_do_huy|default:'Không có' }}.</p>
+{% endif %}
 {% if co_tien_hoan %}
-<p>Số tiền hoàn: {{ don.so_tien_hoan }} VND. Khoản hoàn đang chờ xử lý.</p>
+<p>Số tiền hoàn: {{ so_tien_hoan_hien_thi }}. Khoản hoàn đang chờ xử lý.</p>
 {% else %}
 <p>Đơn này không có khoản tiền cần hoàn.</p>
 {% endif %}

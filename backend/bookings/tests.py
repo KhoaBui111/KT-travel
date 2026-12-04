@@ -589,6 +589,22 @@ class HoanTienTest(DatTourBase):
     FRONTEND_URL="https://kt-travel.test",
 )
 class BookingEmailTest(DatTourBase):
+    class InlineThread:
+        def __init__(self, target, args, daemon):
+            if not daemon:
+                raise AssertionError("Email worker must run as a daemon thread.")
+            self.target = target
+            self.args = args
+
+        def start(self):
+            self.target(*self.args)
+
+    def setUp(self):
+        super().setUp()
+        self.thread_patcher = patch("bookings.emails.Thread", self.InlineThread)
+        self.thread_patcher.start()
+        self.addCleanup(self.thread_patcher.stop)
+
     def tao_don(self, **them):
         with self.captureOnCommitCallbacks(execute=True) as callbacks:
             response = self.client.post(
@@ -616,7 +632,7 @@ class BookingEmailTest(DatTourBase):
         self.assertIn(self.ngay_di.strftime("%d/%m/%Y"), mail.outbox[0].body)
         self.assertIn("Hạn thanh toán:", mail.outbox[0].body)
         self.assertIn("Bến xe Miền Đông", mail.outbox[0].body)
-        self.assertIn("2000000", mail.outbox[0].body)
+        self.assertIn("2.000.000 đ", mail.outbox[0].body)
         self.assertIn("/transaction/", mail.outbox[0].body)
         self.assertEqual(mail.outbox[0].alternatives[0][1], "text/html")
 
@@ -657,7 +673,7 @@ class BookingEmailTest(DatTourBase):
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ["a@gmail.com"])
         self.assertIn("thanh toán thành công", mail.outbox[0].body)
-        self.assertIn("2000000", mail.outbox[0].body)
+        self.assertIn("2.000.000 đ", mail.outbox[0].body)
 
     def test_admin_payment_confirmation_sends_one_paid_email(self):
         don_id = self.tao_don(phuong_thuc_tt="CHUYEN_KHOAN")
@@ -687,6 +703,8 @@ class BookingEmailTest(DatTourBase):
         self.assertEqual(len(callbacks), 1)
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ["a@gmail.com"])
+        self.assertIn("Customer cancellation", mail.outbox[0].body)
+        self.assertIn("2.000.000 đ", mail.outbox[0].body)
         self.assertIn("Khoản hoàn đang chờ xử lý", mail.outbox[0].body)
         hoan_tien = HoanTien.objects.get(don_id=don_id)
         admin, _ = dang_nhap("refund-booking-email@kt.vn", "QUAN_TRI")
@@ -699,9 +717,22 @@ class BookingEmailTest(DatTourBase):
         self.assertEqual(len(callbacks), 1)
         self.assertEqual(len(mail.outbox), 2)
         self.assertEqual(mail.outbox[1].to, ["a@gmail.com"])
-        self.assertIn(str(hoan_tien.so_tien), mail.outbox[1].body)
+        self.assertIn("2.000.000 đ", mail.outbox[1].body)
         self.assertIn("Chuyển khoản", mail.outbox[1].body)
         self.assertIn("REFUND-EMAIL-1", mail.outbox[1].body)
+
+    def test_expired_order_email_explains_automatic_cancellation(self):
+        don_id = self.tao_don()
+        DonDatTour.objects.filter(pk=don_id).update(
+            han_giu_cho=timezone.now() - timedelta(minutes=1)
+        )
+
+        with self.captureOnCommitCallbacks(execute=True) as callbacks:
+            self.assertEqual(services.huy_don_qua_han(), 1)
+
+        self.assertEqual(len(callbacks), 1)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("đã bị huỷ do quá hạn thanh toán", mail.outbox[0].body)
 
     def test_smtp_failure_does_not_fail_booking_request(self):
         with patch("bookings.emails.EmailMultiAlternatives.send", side_effect=OSError):
