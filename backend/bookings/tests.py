@@ -706,7 +706,6 @@ class BookingEmailTest(DatTourBase):
         self.assertIn("Customer cancellation", mail.outbox[0].body)
         self.assertIn("2.000.000 đ", mail.outbox[0].body)
         self.assertIn("Khoản hoàn đang chờ xử lý", mail.outbox[0].body)
-        hoan_tien = HoanTien.objects.get(don_id=don_id)
         admin, _ = dang_nhap("refund-booking-email@kt.vn", "QUAN_TRI")
 
         with self.captureOnCommitCallbacks(execute=True) as callbacks:

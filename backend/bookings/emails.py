@@ -14,7 +14,14 @@ def dinh_dang_tien(so_tien):
     return f"{int(so_tien):,}".replace(",", ".") + " đ"
 
 
-def _gui_email(don, su_kien, tieu_de, context=None):
+def _gui_email(thu, su_kien, don_id):
+    try:
+        thu.send(fail_silently=False)
+    except Exception:
+        logger.exception("Booking email send failed: event=%s order_id=%s", su_kien, don_id)
+
+
+def _chuan_bi_email(don, su_kien, tieu_de, context=None):
     try:
         nguoi_nhan = (don.email_lien_he or "").strip() or don.tai_khoan.email
         if not nguoi_nhan:
@@ -24,33 +31,26 @@ def _gui_email(don, su_kien, tieu_de, context=None):
             "lien_ket": f"{settings.FRONTEND_URL.rstrip('/')}/transaction/{don.pk}",
             **(context or {}),
         }
-        thu = EmailMultiAlternatives(
+        email = EmailMultiAlternatives(
             subject=tieu_de,
             body=render_to_string(f"emails/{su_kien}.txt", du_lieu),
             from_email=settings.DEFAULT_FROM_EMAIL,
             to=[nguoi_nhan],
         )
-        thu.attach_alternative(
+        email.attach_alternative(
             render_to_string(f"emails/{su_kien}.html", du_lieu), "text/html"
         )
-        thu.send(fail_silently=False)
-    except Exception:
-        logger.exception("Booking email failed: event=%s order_id=%s", su_kien, don.pk)
-
-
-def _gui_email_nen(don, su_kien, tieu_de, context=None):
-    try:
         Thread(
             target=_gui_email,
-            args=(don, su_kien, tieu_de, context),
+            args=(email, su_kien, don.pk),
             daemon=True,
         ).start()
     except Exception:
-        logger.exception("Booking email worker failed: event=%s order_id=%s", su_kien, don.pk)
+        logger.exception("Booking email preparation failed: event=%s order_id=%s", su_kien, don.pk)
 
 
 def gui_email_dat_tour(don):
-    _gui_email_nen(
+    _chuan_bi_email(
         don,
         "dat_tour",
         "[KT Travel] Xác nhận đặt tour",
@@ -59,7 +59,7 @@ def gui_email_dat_tour(don):
 
 
 def gui_email_thanh_toan(don):
-    _gui_email_nen(
+    _chuan_bi_email(
         don,
         "thanh_toan",
         "[KT Travel] Thanh toán thành công",
@@ -68,7 +68,7 @@ def gui_email_thanh_toan(don):
 
 
 def gui_email_huy_don(don, tu_dong=False):
-    _gui_email_nen(
+    _chuan_bi_email(
         don,
         "huy_don",
         "[KT Travel] Xác nhận huỷ đơn",
@@ -82,14 +82,20 @@ def gui_email_huy_don(don, tu_dong=False):
 
 
 def gui_email_hoan_tien(hoan_tien):
-    don = hoan_tien.don
-    _gui_email_nen(
-        don,
-        "hoan_tien",
-        "[KT Travel] Đã hoàn tiền",
-        {
-            "hoan_tien": hoan_tien,
-            "phuong_thuc_hien_thi": hoan_tien.get_phuong_thuc_display(),
-            "so_tien_hien_thi": dinh_dang_tien(hoan_tien.so_tien),
-        },
-    )
+    try:
+        don = hoan_tien.don
+        _chuan_bi_email(
+            don,
+            "hoan_tien",
+            "[KT Travel] Đã hoàn tiền",
+            {
+                "hoan_tien": hoan_tien,
+                "phuong_thuc_hien_thi": hoan_tien.get_phuong_thuc_display(),
+                "so_tien_hien_thi": dinh_dang_tien(hoan_tien.so_tien),
+            },
+        )
+    except Exception:
+        logger.exception(
+            "Booking email preparation failed: event=hoan_tien order_id=%s",
+            hoan_tien.don_id,
+        )
