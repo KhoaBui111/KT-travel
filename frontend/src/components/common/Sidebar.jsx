@@ -49,6 +49,12 @@ const Sidebar = () => {
       path: '/admin/staff',
       isActive: currentPath.startsWith('/admin/staff')
     },
+    {
+      key: 'coupons',
+      label: 'Mã giảm giá',
+      path: '/admin/coupons',
+      isActive: currentPath.startsWith('/admin/coupons')
+    },
     { 
       key: 'customer-tours', 
       label: 'Quản lý đơn đặt', 

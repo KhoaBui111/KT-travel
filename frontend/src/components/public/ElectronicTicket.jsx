@@ -23,13 +23,14 @@ import {
   TRANG_THAI_HOAN,
   VAI_TRO_NHAN_VIEN,
 } from '../../utils/tripFormatters';
+import { DEFAULT_HOTLINE } from '../../services/sharedInfo';
 import './ElectronicTicket.css';
 
 const GIOI_TINH = { NAM: 'Nam', NU: 'Nữ', KHAC: 'Khác' };
 
 /**
  * ElectronicTicket - Vé điện tử cho 1 đơn đặt tour.
- * Dùng lại ở cả TransactionDetailPage (đã đăng nhập) và OrderLookupPage (/tra-cuu-don).
+ * Vé điện tử hiển thị trong lịch sử đơn của khách đã đăng nhập.
  */
 const ElectronicTicket = ({ booking }) => {
   if (!booking) return null;
@@ -38,7 +39,7 @@ const ElectronicTicket = ({ booking }) => {
   const tt = TRANG_THAI_DON[booking.trang_thai] || { label: booking.trang_thai, className: '' };
   const gioTapTrung = formatGio(booking.gio_tap_trung);
   const diemTapTrung = booking.diem_tap_trung?.trim();
-  const hotline = booking.hotline?.trim();
+  const hotline = booking.hotline?.trim() || DEFAULT_HOTLINE;
   const nhanVien = Array.isArray(booking.nhan_vien) ? booking.nhan_vien : [];
   const hanhKhach = Array.isArray(booking.hanh_khach) ? booking.hanh_khach : [];
   const lichTrinh = chuanHoaLichTrinh(booking.lich_trinh);

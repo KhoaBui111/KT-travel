@@ -29,12 +29,16 @@ async function request(path, options = {}) {
   return data;
 }
 
-export const getTours = () => request('/tours/'); // chỉ tour Đang bán
+export const getTours = () => request('/tours/', {
+  auth: Boolean(localStorage.getItem('authToken')),
+});
 // Trang admin: lấy cả tour Ngừng bán (cần token QUAN_TRI)
 export const getAllToursAdmin = () => request('/tours/?tat_ca=1', { auth: true });
 // Đổi trạng thái bán: 'DANG_BAN' | 'NGUNG_BAN'
 export const setTourStatus = (id, status) => updateTour(id, { status });
-export const getTour = (id) => request(`/tours/${id}/`);
+export const getTour = (id) => request(`/tours/${id}/`, {
+  auth: Boolean(localStorage.getItem('authToken')),
+});
 // Đánh giá công khai của tour: { rating, review_count, so_sao: {1..5}, results: [...] }
 export const getTourReviews = (id) => request(`/tours/${id}/reviews/`);
 export const createTour = (tour) =>

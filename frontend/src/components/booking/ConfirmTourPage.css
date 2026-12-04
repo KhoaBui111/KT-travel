@@ -9,6 +9,10 @@
   font-family: 'Nunito', sans-serif;
 }
 
+.coupon-apply-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 18px 0; }
+.coupon-apply-form input { min-width: 220px; padding: 9px; }
+.coupon-apply-form small { flex-basis: 100%; }
+
 /* Container chính */
 .confirm-tour-container {
   max-width: 800px;

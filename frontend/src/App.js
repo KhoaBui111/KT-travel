@@ -12,7 +12,9 @@ import SearchPage from './components/public/SearchPage';
 import TourDetailPage from './components/public/TourDetailPage';
 import TransactionHistoryPage from './components/public/TransactionHistoryPage';
 import TransactionDetailPage from './components/public/TransactionDetailPage';
-import OrderLookupPage from './components/public/OrderLookupPage';
+import ForgotPasswordPage from './components/auth/ForgotPasswordPage';
+import ResetPasswordPage from './components/auth/ResetPasswordPage';
+import FavoritesPage from './components/public/FavoritesPage';
 
 // Booking Pages
 import CustomerInfoPage from './components/booking/CustomerInfoPage';
@@ -29,6 +31,7 @@ import CustomerTourPage from './components/admin/CustomerTourPage';
 import PermissionPage from './components/admin/PermissionPage';
 import CustomerDetailPage from './components/admin/CustomerDetailPage';
 import StaffPage from './components/admin/StaffPage';
+import CouponsPage from './components/admin/CouponsPage';
 
 // Route Guard & Common
 import AdminProtectedRoute from './components/common/AdminProtectedRoute';
@@ -63,7 +66,9 @@ function App() {
         <Route path="/tour/:id" element={<TourDetailPage />} />
         <Route path="/history" element={<TransactionHistoryPage />} />
         <Route path="/transaction/:id" element={<TransactionDetailPage />} />
-        <Route path="/tra-cuu-don" element={<OrderLookupPage />} />
+        <Route path="/quen-mat-khau" element={<ForgotPasswordPage />} />
+        <Route path="/dat-lai-mat-khau" element={<ResetPasswordPage />} />
+        <Route path="/yeu-thich" element={<FavoritesPage />} />
 
         {/* ======= Booking Routes ======= */}
         <Route path="/booking/customer-info" element={<CustomerInfoPage />} />
@@ -136,6 +141,10 @@ function App() {
               <StaffPage />
             </AdminProtectedRoute>
           } 
+        />
+        <Route
+          path="/admin/coupons"
+          element={<AdminProtectedRoute><CouponsPage /></AdminProtectedRoute>}
         />
       </Routes>
 

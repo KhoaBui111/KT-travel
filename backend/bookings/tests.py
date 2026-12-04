@@ -1022,42 +1022,6 @@ class APIThongTinChuyenDiTest(DatTourBase):
         self.assertEqual(first.data["trang_thai"], HoanTien.TrangThai.DA_HOAN)
         self.assertEqual(second.status_code, status.HTTP_400_BAD_REQUEST)
 
-    def test_tra_cuu_don_an_email_va_tra_404_chung(self):
-        booking = self.client.post(
-            self.url, self.du_lieu(30), format="json", **self.auth
-        )
-        url = f"{self.url}lookup/"
-        correct = self.client.post(
-            url,
-            {"ma_don": booking.data["id"], "so_dien_thoai": "0909 123 456"},
-            format="json",
-        )
-        wrong_phone = self.client.post(
-            url,
-            {"ma_don": booking.data["id"], "so_dien_thoai": "0911 222 333"},
-            format="json",
-        )
-        wrong_id = self.client.post(
-            url,
-            {"ma_don": 999999, "so_dien_thoai": "0909 123 456"},
-            format="json",
-        )
-        self.assertEqual(correct.status_code, status.HTTP_200_OK, correct.data)
-        self.assertNotIn("email_tai_khoan", correct.data)
-        self.assertEqual(wrong_phone.status_code, status.HTTP_404_NOT_FOUND)
-        self.assertEqual(wrong_id.status_code, status.HTTP_404_NOT_FOUND)
-        self.assertEqual(wrong_phone.data, wrong_id.data)
-
-    def test_tra_cuu_tu_choi_sdt_duoi_9_chu_so_bang_404_chung(self):
-        response = self.client.post(
-            f"{self.url}lookup/",
-            {"ma_don": 999999, "so_dien_thoai": "---"},
-            format="json",
-        )
-        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
-        self.assertEqual(response.data, {"detail": "Không tìm thấy đơn phù hợp."})
-
-
 class NhanVienChoKhachTest(DatTourBase):
     """Khách chỉ thấy nhân viên đi tour khi còn <= SO_NGAY_HIEN_NHAN_VIEN ngày (mặc định 3)."""
 

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import logoImg from '../../assets/logo.png';
+import { DEFAULT_HOTLINE } from '../../services/sharedInfo';
 import './Footer.css';
 
 /**
@@ -37,7 +38,6 @@ const Footer = () => {
             <Link to="/thong-tin/lien-he">Liên hệ hỗ trợ</Link>
             <Link to="/thong-tin/chinh-sach-bao-mat">Chính sách bảo mật</Link>
             <Link to="/thong-tin/dieu-khoan-su-dung">Điều khoản sử dụng</Link>
-            <Link to="/tra-cuu-don">Tra cứu đơn (Mã đơn + SĐT)</Link>
             <Link to="/history">Lịch sử đặt tour</Link>
           </div>
 
@@ -45,7 +45,7 @@ const Footer = () => {
           <div className="footer-links">
             <h4>Thông tin liên hệ</h4>
             <p>📍 TP. Hồ Chí Minh, Việt Nam</p>
-            <p>📞 Hotline: 0901 234 567</p>
+            <p>📞 Hotline: {DEFAULT_HOTLINE}</p>
             <p>✉️ Email: info@kttravel.com</p>
             <p>⏰ Hỗ trợ 24/7 các ngày trong tuần</p>
           </div>
