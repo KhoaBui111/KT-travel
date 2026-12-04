@@ -1,6 +1,8 @@
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from unittest.mock import patch
 from urllib.parse import parse_qsl, urlparse
+from zoneinfo import ZoneInfo
 
 from django.core import mail
 from django.db import IntegrityError, transaction
@@ -99,12 +101,18 @@ class DatTourAPITest(DatTourBase):
         self.assertEqual(booked.data["tong_tien"], 1_900_000)
         self.assertEqual(MaGiamGia.objects.get().so_luot_da_dung, 1)
 
-    def test_fixed_coupon_is_capped_at_order_total(self):
+    def test_fixed_coupon_is_capped_at_order_floor(self):
         self.tao_ma(loai=MaGiamGia.Loai.SO_TIEN, gia_tri=9_000_000)
         quote = self.client.post(
             f"{self.url}quote/", self.du_lieu(30, ma_giam_gia="SAVE10"), format="json"
         )
-        self.assertEqual(quote.data["so_tien_giam"], 2_000_000)
+        self.assertEqual(quote.data["so_tien_giam"], 1_990_000)
+
+    def test_coupon_keeps_order_at_least_ten_thousand(self):
+        self.tao_ma(loai=MaGiamGia.Loai.SO_TIEN, gia_tri=2_000_000)
+        discount = services.tinh_tien_giam("SAVE10", Decimal("50000"), self.khach)
+        self.assertEqual(discount, Decimal("40000"))
+        self.assertEqual(Decimal("50000") - discount, Decimal("10000"))
 
     def test_coupon_rejects_expired_paused_and_minimum(self):
         for data in (
@@ -141,8 +149,36 @@ class DatTourAPITest(DatTourBase):
         second = self.client.post(self.url, payload, format="json", **self.auth)
         self.assertEqual(second.status_code, 400)
         DonDatTour.objects.filter(pk=first.data["id"]).update(trang_thai="DA_XAC_NHAN")
+        don = DonDatTour.objects.get(pk=first.data["id"])
+        ThanhToan.objects.create(
+            don=don,
+            so_tien=don.tong_tien,
+            phuong_thuc=don.phuong_thuc_tt,
+            trang_thai=ThanhToan.TrangThai.THANH_CONG,
+        )
         self.client.post(f"{self.url}{first.data['id']}/cancel/", {}, format="json", **self.auth)
         self.assertEqual(MaGiamGia.objects.get().so_luot_da_dung, 1)
+
+    def test_hold_deadline_is_capped_and_expired_window_rejected(self):
+        today = services.ngay_hom_nay_viet_nam()
+        now = datetime.combine(today, time(12), ZoneInfo("Asia/Ho_Chi_Minh"))
+        departure = today + timedelta(days=1)
+        deadline = services.han_giu_cho("CHUYEN_KHOAN", now, departure)
+        self.assertEqual(deadline, datetime.combine(today, time.max, now.tzinfo))
+        past_deadline = deadline + timedelta(microseconds=1)
+        self.assertLess(
+            services.han_giu_cho("CHUYEN_KHOAN", past_deadline, departure), past_deadline
+        )
+
+        self.lkh.ngay_khoi_hanh = departure
+        self.lkh.save(update_fields=["ngay_khoi_hanh"])
+        with patch("bookings.services.lay_lich_mo_ban", return_value=self.lkh):
+            with patch("bookings.services.timezone.now", return_value=past_deadline):
+                response = self.client.post(
+                    self.url, self.du_lieu(30), format="json", **self.auth
+                )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Đã quá hạn đặt", str(response.data))
 
     def test_coupon_admin_api_denies_customer_and_has_no_delete(self):
         response = self.client.get("/api/coupons/", **self.auth)
@@ -397,6 +433,49 @@ class VNPayAPITest(DatTourBase):
         r = self.client.post(f"{self.url}{self.don_id}/vnpay/", format="json", **self.auth)
         self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
 
+    def test_thanh_toan_den_sau_tu_huy_tao_khoan_cho_hoan(self):
+        payment_url = self.tao_url()
+        don = DonDatTour.objects.get(pk=self.don_id)
+        today = services.ngay_hom_nay_viet_nam()
+        MaGiamGia.objects.create(
+            ma="LATE10",
+            loai=MaGiamGia.Loai.PHAN_TRAM,
+            gia_tri=10,
+            ngay_bat_dau=today - timedelta(days=1),
+            ngay_ket_thuc=today + timedelta(days=1),
+        )
+        coupon = MaGiamGia.objects.get(ma="LATE10")
+        don.ma_giam_gia = coupon
+        don.save(update_fields=["ma_giam_gia"])
+        MaGiamGia.objects.filter(pk=coupon.pk).update(so_luot_da_dung=1)
+        DonDatTour.objects.filter(pk=self.don_id).update(
+            han_giu_cho=timezone.now() - timedelta(minutes=1)
+        )
+        self.assertEqual(services.huy_don_qua_han(), 1)
+        result = self.vnpay_tra_ve(payment_url)
+        response = self.client.get("/api/bookings/vnpay/ipn/", result)
+        self.assertEqual(response.data["RspCode"], "00")
+        refund = HoanTien.objects.get(don_id=self.don_id)
+        self.assertEqual(refund.trang_thai, HoanTien.TrangThai.CHO_HOAN)
+        self.assertEqual(refund.so_tien, 2_000_000)
+        coupon.refresh_from_db()
+        self.assertEqual(coupon.so_luot_da_dung, 1)
+        with self.assertRaises(ValidationError):
+            services.tinh_tien_giam("LATE10", Decimal("2000000"), self.khach)
+
+    def test_late_payment_expands_existing_refund_to_full_amount(self):
+        payment_url = self.tao_url()
+        DonDatTour.objects.filter(pk=self.don_id).update(
+            han_giu_cho=timezone.now() - timedelta(minutes=1)
+        )
+        services.huy_don_qua_han()
+        HoanTien.objects.create(don_id=self.don_id, so_tien=1_000_000)
+        response = self.client.get(
+            "/api/bookings/vnpay/ipn/", self.vnpay_tra_ve(payment_url)
+        )
+        self.assertEqual(response.data["RspCode"], "00")
+        self.assertEqual(HoanTien.objects.get(don_id=self.don_id).so_tien, 2_000_000)
+
     @override_settings(VNPAY_HASH_SECRET="")
     def test_chua_cau_hinh_khoa_bao_loi_ro_rang(self):
         r = self.client.post(f"{self.url}{self.don_id}/vnpay/", format="json", **self.auth)
@@ -462,6 +541,28 @@ class AdminDonAPITest(DatTourBase):
         # đơn chưa thanh toán thì không hoàn thành được
         r = self.client.post(f"{self.url}{self.vp}/complete/", format="json", **self.admin)
         self.assertEqual(r.status_code, 400)
+
+    def test_confirm_payment_rejected_after_departure(self):
+        self.lkh.ngay_khoi_hanh = date.today() - timedelta(days=1)
+        self.lkh.save(update_fields=["ngay_khoi_hanh"])
+        response = self.client.post(
+            f"{self.url}{self.ck}/confirm-payment/", {}, format="json", **self.admin
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("không thể xác nhận thanh toán", str(response.data))
+
+    def test_expired_confirmed_orders_auto_complete_lazily(self):
+        self.client.post(
+            f"{self.url}{self.ck}/confirm-payment/", {}, format="json", **self.admin
+        )
+        self.lkh.ngay_khoi_hanh = date.today() - timedelta(days=3)
+        self.lkh.ngay_ket_thuc = date.today() - timedelta(days=1)
+        self.lkh.save(update_fields=["ngay_khoi_hanh", "ngay_ket_thuc"])
+        services.huy_don_qua_han()
+        self.assertEqual(
+            DonDatTour.objects.get(pk=self.ck).trang_thai,
+            DonDatTour.TrangThai.HOAN_THANH,
+        )
 
 
 class ThongKeAPITest(DatTourBase):
