@@ -2,6 +2,7 @@ from django.urls import path
 
 from .views import (
     BaoGiaView,
+    CancellationPolicyView,
     DanhGiaView,
     DonDatTourDetailView,
     DonDatTourListCreateView,
@@ -18,6 +19,7 @@ from .views import (
 )
 
 urlpatterns = [
+    path("cancellation-policy/", CancellationPolicyView.as_view(), name="cancellation-policy"),
     path("", DonDatTourListCreateView.as_view(), name="don-dat-tour"),
     path("quote/", BaoGiaView.as_view(), name="bao-gia"),
     path("age-groups/", NhomTuoiView.as_view(), name="nhom-tuoi"),

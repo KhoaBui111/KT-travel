@@ -48,6 +48,7 @@ class LichKhoiHanhSerializer(serializers.ModelSerializer):
     status = serializers.CharField(source="trang_thai", read_only=True)
     # Đợt rơi vào dịp lễ, Tết -> phí huỷ theo chính sách LE_TET
     holiday = serializers.SerializerMethodField()
+    loai_ngay = serializers.CharField(read_only=True)
     meeting_time = serializers.TimeField(
         source="gio_tap_trung", required=False, allow_null=True, format="%H:%M"
     )
@@ -59,7 +60,7 @@ class LichKhoiHanhSerializer(serializers.ModelSerializer):
         model = LichKhoiHanh
         fields = [
             "id", "date", "end_date", "price",
-            "seats_total", "seats_booked", "seats_left", "status", "holiday",
+            "seats_total", "seats_booked", "seats_left", "status", "holiday", "loai_ngay",
             "meeting_time", "meeting_point",
         ]
 
@@ -68,6 +69,7 @@ class LichKhoiHanhSerializer(serializers.ModelSerializer):
 
 
 class TourSerializer(serializers.ModelSerializer):
+    is_favorite = serializers.BooleanField(read_only=True, default=False)
     id = serializers.IntegerField(source="ma_tour", read_only=True)
     name = serializers.CharField(source="ten_tour", max_length=200)
     price = serializers.IntegerField(source="gia_co_ban")
@@ -121,6 +123,7 @@ class TourSerializer(serializers.ModelSerializer):
             "description", "highlights", "dates", "seats", "departures", "gallery",
             "image", "status", "created_at", "includes", "excludes", "what_to_bring", "notes",
             "itinerary",
+            "is_favorite",
         ]
 
     def validate_itinerary(self, value):

@@ -3,6 +3,7 @@ import re
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Q
+from django.utils import timezone
 from rest_framework import exceptions, generics, status
 from rest_framework.response import Response
 from rest_framework.throttling import SimpleRateThrottle
@@ -12,13 +13,14 @@ from accounts.authentication import DaDangNhap, LaQuanTri, TokenTaiKhoan
 from tours.models import LichKhoiHanh, NhanVien, PhanCong
 
 from . import services, thong_ke, vnpay
-from .models import DanhGia, DonDatTour, NhomTuoi
+from .models import ChinhSachHuy, DanhGia, DonDatTour, MaGiamGia, NhomTuoi
 from .serializers import (
     DanhGiaSerializer,
     DatTourDayDuSerializer,
     DatTourSerializer,
     DonDatTourSerializer,
     HuyDonSerializer,
+    MaGiamGiaSerializer,
     NhanVienSerializer,
     PhanCongSerializer,
     ThongKeSerializer,
@@ -138,7 +140,7 @@ class XacNhanHoanTienView(APIView):
 class BaoGiaView(APIView):
     """POST /api/bookings/quote/ -> tính giá + kiểm tra chỗ, CHƯA lưu đơn. Ai cũng gọi được."""
 
-    authentication_classes = []
+    authentication_classes = [TokenTaiKhoan]
     permission_classes = []
 
     def post(self, request):
@@ -147,6 +149,13 @@ class BaoGiaView(APIView):
         s.is_valid(raise_exception=True)
         lkh = services.lay_lich_mo_ban(s.validated_data["lich_khoi_hanh"])
         gia = services.bao_gia(lkh, s.validated_data["hanh_khach"])
+        discount = services.tinh_tien_giam(
+            s.validated_data.get("ma_giam_gia"), gia["tong_tien"],
+            request.user if request.user.is_authenticated else None,
+        ) if s.validated_data.get("ma_giam_gia") else 0
+        fee_percent, fee = services.tinh_phi_theo_chinh_sach(
+            lkh, gia["tong_tien"] - discount, timezone.localdate()
+        )
         return Response({
             "lich_khoi_hanh": lkh.ma_lkh,
             "ten_tour": lkh.tour.ten_tour,
@@ -159,12 +168,48 @@ class BaoGiaView(APIView):
             "con_cho": lkh.con_cho,
             "du_cho": gia["so_cho_can"] <= lkh.con_cho,
             "tong_tien": int(gia["tong_tien"]),
+            "so_tien_giam": int(discount),
+            "tong_tien_sau_giam": int(gia["tong_tien"] - discount),
+            "phi_huy_neu_huy_hom_nay": {
+                "ty_le_phi": float(fee_percent), "phi_huy": int(fee),
+            },
             "chi_tiet": [
                 {"ho_ten": hk["ho_ten"], "tuoi": hk["tuoi"], "nhom": hk["nhom"].ten_nhom,
                  "don_gia": int(hk["don_gia"])}
                 for hk in gia["chi_tiet"]
             ],
         })
+
+
+class CancellationPolicyView(APIView):
+    authentication_classes = []
+    permission_classes = []
+
+    def get(self, request):
+        result = {}
+        for kind in ("THUONG", "LE_TET"):
+            rows = ChinhSachHuy.objects.filter(loai_ngay=kind).order_by("-so_ngay_tu")
+            result[kind] = [{
+                "tu_ngay": row.so_ngay_tu,
+                "den_ngay": row.so_ngay_den,
+                "ty_le_phi": float(row.ty_le_phi),
+            } for row in rows]
+        return Response(result)
+
+
+class MaGiamGiaListCreateView(generics.ListCreateAPIView):
+    authentication_classes = [TokenTaiKhoan]
+    permission_classes = [DaDangNhap, LaQuanTri]
+    queryset = MaGiamGia.objects.all().order_by("-ngay_tao")
+    serializer_class = MaGiamGiaSerializer
+
+
+class MaGiamGiaDetailView(generics.RetrieveUpdateAPIView):
+    authentication_classes = [TokenTaiKhoan]
+    permission_classes = [DaDangNhap, LaQuanTri]
+    queryset = MaGiamGia.objects.all()
+    serializer_class = MaGiamGiaSerializer
+    http_method_names = ["patch", "head", "options"]
 
 
 class NhomTuoiView(APIView):
@@ -190,7 +235,7 @@ class DonCuaToiMixin:
     def get_queryset(self):
         services.huy_don_qua_han()  # cập nhật trạng thái đơn quá hạn giữ chỗ
         qs = DonDatTour.objects.select_related(
-            "lich_khoi_hanh__tour", "tai_khoan", "danh_gia"
+            "lich_khoi_hanh__tour", "tai_khoan", "danh_gia", "ma_giam_gia"
         ).prefetch_related("hanh_khach__nhom", "thanh_toan")
         if self.request.user.vai_tro == "QUAN_TRI":
             return qs  # quản trị viên xem được mọi đơn

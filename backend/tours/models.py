@@ -7,6 +7,8 @@ bằng migration 0005_chep_du_lieu_tour_cu.)
 from django.db import models
 from django.db.models import F, Q
 
+from accounts.models import TaiKhoan
+
 
 class Tour(models.Model):
     class TrangThai(models.TextChoices):
@@ -58,6 +60,25 @@ class Tour(models.Model):
 
     def __str__(self):
         return self.ten_tour
+
+
+class TourYeuThich(models.Model):
+    ma_tour_yeu_thich = models.AutoField(primary_key=True)
+    ngay_tao = models.DateTimeField(auto_now_add=True)
+    tai_khoan = models.ForeignKey(
+        TaiKhoan, on_delete=models.CASCADE, db_column="ma_tk", related_name="tour_yeu_thich"
+    )
+    tour = models.ForeignKey(
+        Tour, on_delete=models.CASCADE, db_column="ma_tour", related_name="yeu_thich_boi"
+    )
+
+    class Meta:
+        db_table = "tour_yeu_thich"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("tai_khoan", "tour"), name="tour_yeu_thich_tk_tour_uniq"
+            )
+        ]
 
 
 class LichKhoiHanh(models.Model):

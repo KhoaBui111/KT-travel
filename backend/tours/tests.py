@@ -1,5 +1,7 @@
 from datetime import date
 
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -46,6 +48,33 @@ class TourAPITest(APITestCase):
         self.assertEqual(t["duration"], "3 ngày 2 đêm")
         self.assertEqual(t["departure"], "TP. Hồ Chí Minh")
         self.assertEqual(t["dates"], [])
+        self.assertFalse(t["is_favorite"])
+
+    def test_wishlist_requires_customer_and_is_idempotent(self):
+        url = f"{self.url}{self.tour.pk}/favorite/"
+        self.assertEqual(self.client.get(f"{self.url}favorites/").status_code, 401)
+        first = self.client.post(url, **self.khach)
+        second = self.client.post(url, **self.khach)
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(self.tour.yeu_thich_boi.count(), 1)
+        self.assertTrue(self.client.get(self.chi_tiet(), **self.khach).data["is_favorite"])
+        self.assertEqual(self.client.delete(url, **self.khach).status_code, 204)
+        self.assertEqual(self.client.delete(url, **self.khach).status_code, 204)
+        self.assertFalse(self.tour.yeu_thich_boi.exists())
+
+    def test_favorite_list_query_count_does_not_grow_per_tour(self):
+        self.client.post(f"{self.url}{self.tour.pk}/favorite/", **self.khach)
+        with CaptureQueriesContext(connection) as one:
+            self.client.get(f"{self.url}favorites/", **self.khach)
+        other = Tour.objects.create(
+            ten_tour="Nha Trang", gia_co_ban=1_000_000, so_ngay=2, so_dem=1,
+            diem_khoi_hanh="Hà Nội", diem_den="Nha Trang",
+        )
+        self.client.post(f"{self.url}{other.pk}/favorite/", **self.khach)
+        with CaptureQueriesContext(connection) as two:
+            self.client.get(f"{self.url}favorites/", **self.khach)
+        self.assertEqual(len(one), len(two))
 
     # ---------- phân quyền ----------
     def test_chua_dang_nhap_khong_duoc_them(self):

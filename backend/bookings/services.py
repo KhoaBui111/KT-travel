@@ -39,6 +39,7 @@ from .models import (
     DonDatTour,
     HanhKhach,
     HoanTien,
+    MaGiamGia,
     NhomTuoi,
     ThamSo,
     ThanhToan,
@@ -146,6 +147,16 @@ def dat_tour(tai_khoan, data):
         loi = f"Chỉ còn {lkh.con_cho} chỗ, không đủ cho {gia['so_cho_can']} khách."
         raise ValidationError({"lich_khoi_hanh": loi})
 
+    ma_giam_gia = None
+    so_tien_giam = Decimal(0)
+    if data.get("ma_giam_gia"):
+        ma_giam_gia = MaGiamGia.objects.select_for_update().filter(
+            ma=data["ma_giam_gia"].strip().upper()
+        ).first()
+        so_tien_giam = tinh_tien_giam(
+            data["ma_giam_gia"], gia["tong_tien"], tai_khoan, ma_giam_gia=ma_giam_gia
+        )
+
     bay_gio = timezone.now()
     don = DonDatTour.objects.create(
         tai_khoan=tai_khoan,
@@ -156,7 +167,9 @@ def dat_tour(tai_khoan, data):
         so_nguoi_lon=gia["so_nguoi_lon"],
         so_tre_em=gia["so_tre_em"],
         so_em_be=gia["so_em_be"],
-        tong_tien=gia["tong_tien"],
+        tong_tien=gia["tong_tien"] - so_tien_giam,
+        so_tien_giam=so_tien_giam,
+        ma_giam_gia=ma_giam_gia,
         phuong_thuc_tt=data["phuong_thuc_tt"],
         ngay_dat=bay_gio,
         han_giu_cho=han_giu_cho(data["phuong_thuc_tt"], bay_gio),
@@ -174,12 +187,45 @@ def dat_tour(tai_khoan, data):
         )
         for hk in gia["chi_tiet"]
     )
+    if ma_giam_gia:
+        MaGiamGia.objects.filter(pk=ma_giam_gia.pk).update(
+            so_luot_da_dung=F("so_luot_da_dung") + 1
+        )
     # Cộng số chỗ ngay trong CSDL (F-expression), không đọc-rồi-ghi ở Python
     LichKhoiHanh.objects.filter(pk=lkh.pk).update(
         so_cho_da_dat=F("so_cho_da_dat") + gia["so_cho_can"]
     )
     transaction.on_commit(lambda: emails.gui_email_dat_tour(don))
     return don
+
+
+def tinh_tien_giam(ma, tong_tien, tai_khoan=None, ma_giam_gia=None):
+    """Validate a coupon and calculate a whole-VND discount."""
+    code = (ma or "").strip().upper()
+    coupon = ma_giam_gia or MaGiamGia.objects.filter(ma=code).first()
+    if not coupon or coupon.trang_thai != MaGiamGia.TrangThai.HOAT_DONG:
+        raise ValidationError({"ma_giam_gia": "Mã giảm giá không hợp lệ hoặc đang tạm dừng."})
+    today = timezone.localdate()
+    if not coupon.ngay_bat_dau <= today <= coupon.ngay_ket_thuc:
+        raise ValidationError({"ma_giam_gia": "Mã giảm giá chưa có hiệu lực hoặc đã hết hạn."})
+    if tong_tien < coupon.don_toi_thieu:
+        raise ValidationError({"ma_giam_gia": "Đơn hàng chưa đạt giá trị tối thiểu của mã."})
+    if (coupon.so_luot_toi_da is not None
+            and coupon.so_luot_da_dung >= coupon.so_luot_toi_da):
+        raise ValidationError({"ma_giam_gia": "Mã giảm giá đã hết lượt sử dụng."})
+    if tai_khoan and DonDatTour.objects.filter(
+        tai_khoan=tai_khoan, ma_giam_gia=coupon
+    ).exclude(trang_thai=DonDatTour.TrangThai.DA_HUY).exists():
+        raise ValidationError({"ma_giam_gia": "Bạn đã sử dụng mã giảm giá này."})
+    if coupon.loai == MaGiamGia.Loai.PHAN_TRAM:
+        discount = (tong_tien * coupon.gia_tri / 100).quantize(
+            Decimal(1), rounding=ROUND_HALF_UP
+        )
+        if coupon.giam_toi_da is not None:
+            discount = min(discount, coupon.giam_toi_da)
+    else:
+        discount = coupon.gia_tri
+    return min(discount, tong_tien)
 
 
 # ======================= HUỶ ĐƠN =======================
@@ -198,6 +244,21 @@ def tinh_phi_huy(don, hom_nay=None):
         raise ValidationError({"detail": "Tour đã khởi hành, không thể huỷ đơn."})
 
     da_thanh_toan = don.trang_thai == DonDatTour.TrangThai.DA_XAC_NHAN
+    ty_le, phi = tinh_phi_theo_chinh_sach(lkh, don.tong_tien, hom_nay, da_thanh_toan)
+    return {
+        "so_ngay_truoc_khoi_hanh": so_ngay,
+        "da_thanh_toan": da_thanh_toan,
+        "ty_le_phi": ty_le,
+        "phi_huy": phi,
+        "so_tien_hoan": (don.tong_tien - phi) if da_thanh_toan else Decimal(0),
+    }
+
+
+def tinh_phi_theo_chinh_sach(lkh, tong_tien, hom_nay, da_thanh_toan=True):
+    """Shared fee rule for cancellation previews and booking quotes."""
+    so_ngay = (lkh.ngay_khoi_hanh - hom_nay).days
+    if so_ngay <= 0:
+        return Decimal(0), Decimal(0)
     ty_le = Decimal(0)
     if da_thanh_toan:
         cs = (
@@ -206,19 +267,18 @@ def tinh_phi_huy(don, hom_nay=None):
             .first()
         )
         ty_le = cs.ty_le_phi if cs else Decimal(100)  # không có chính sách -> mất 100%
-    phi = (don.tong_tien * ty_le / 100).quantize(Decimal(1), rounding=ROUND_HALF_UP)
-    return {
-        "so_ngay_truoc_khoi_hanh": so_ngay,
-        "da_thanh_toan": da_thanh_toan,
-        "ty_le_phi": ty_le,
-        "phi_huy": phi if da_thanh_toan else Decimal(0),
-        "so_tien_hoan": (don.tong_tien - phi) if da_thanh_toan else Decimal(0),
-    }
+    phi = (tong_tien * ty_le / 100).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+    return ty_le, phi if da_thanh_toan else Decimal(0)
 
 
 @transaction.atomic
 def _huy_va_tra_cho(don, ly_do, phi_huy, so_tien_hoan, tu_dong=False):
     so_cho = don.hanh_khach.filter(nhom__chiem_cho=True).count()
+
+    if don.trang_thai == DonDatTour.TrangThai.CHO_THANH_TOAN and don.ma_giam_gia_id:
+        MaGiamGia.objects.filter(
+            pk=don.ma_giam_gia_id, so_luot_da_dung__gt=0
+        ).update(so_luot_da_dung=F("so_luot_da_dung") - 1)
 
     don.trang_thai = DonDatTour.TrangThai.DA_HUY
     don.ngay_huy = timezone.now()
