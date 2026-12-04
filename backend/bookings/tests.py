@@ -555,8 +555,9 @@ class AdminDonAPITest(DatTourBase):
         self.client.post(
             f"{self.url}{self.ck}/confirm-payment/", {}, format="json", **self.admin
         )
+        self.lkh.ngay_khoi_hanh = date.today() - timedelta(days=3)
         self.lkh.ngay_ket_thuc = date.today() - timedelta(days=1)
-        self.lkh.save(update_fields=["ngay_ket_thuc"])
+        self.lkh.save(update_fields=["ngay_khoi_hanh", "ngay_ket_thuc"])
         services.huy_don_qua_han()
         self.assertEqual(
             DonDatTour.objects.get(pk=self.ck).trang_thai,
