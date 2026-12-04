@@ -244,6 +244,21 @@ def tinh_phi_huy(don, hom_nay=None):
         raise ValidationError({"detail": "Tour đã khởi hành, không thể huỷ đơn."})
 
     da_thanh_toan = don.trang_thai == DonDatTour.TrangThai.DA_XAC_NHAN
+    ty_le, phi = tinh_phi_theo_chinh_sach(lkh, don.tong_tien, hom_nay, da_thanh_toan)
+    return {
+        "so_ngay_truoc_khoi_hanh": so_ngay,
+        "da_thanh_toan": da_thanh_toan,
+        "ty_le_phi": ty_le,
+        "phi_huy": phi,
+        "so_tien_hoan": (don.tong_tien - phi) if da_thanh_toan else Decimal(0),
+    }
+
+
+def tinh_phi_theo_chinh_sach(lkh, tong_tien, hom_nay, da_thanh_toan=True):
+    """Shared fee rule for cancellation previews and booking quotes."""
+    so_ngay = (lkh.ngay_khoi_hanh - hom_nay).days
+    if so_ngay <= 0:
+        return Decimal(0), Decimal(0)
     ty_le = Decimal(0)
     if da_thanh_toan:
         cs = (
@@ -252,14 +267,8 @@ def tinh_phi_huy(don, hom_nay=None):
             .first()
         )
         ty_le = cs.ty_le_phi if cs else Decimal(100)  # không có chính sách -> mất 100%
-    phi = (don.tong_tien * ty_le / 100).quantize(Decimal(1), rounding=ROUND_HALF_UP)
-    return {
-        "so_ngay_truoc_khoi_hanh": so_ngay,
-        "da_thanh_toan": da_thanh_toan,
-        "ty_le_phi": ty_le,
-        "phi_huy": phi if da_thanh_toan else Decimal(0),
-        "so_tien_hoan": (don.tong_tien - phi) if da_thanh_toan else Decimal(0),
-    }
+    phi = (tong_tien * ty_le / 100).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+    return ty_le, phi if da_thanh_toan else Decimal(0)
 
 
 @transaction.atomic

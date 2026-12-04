@@ -152,6 +152,16 @@ class DatTourAPITest(DatTourBase):
         response = self.client.delete(f"/api/coupons/{coupon.pk}/", **admin)
         self.assertEqual(response.status_code, 405)
 
+    def test_public_policy_and_quote_fee_share_cancel_rule(self):
+        policy = self.client.get(f"{self.url}cancellation-policy/")
+        self.assertEqual(policy.status_code, 200)
+        self.assertEqual(policy.data["THUONG"][0]["tu_ngay"], 15)
+        quote = self.client.post(f"{self.url}quote/", self.du_lieu(30), format="json")
+        booked = self.client.post(self.url, self.du_lieu(30), format="json", **self.auth)
+        DonDatTour.objects.filter(pk=booked.data["id"]).update(trang_thai="DA_XAC_NHAN")
+        preview = self.client.get(f"{self.url}{booked.data['id']}/cancel/", **self.auth)
+        self.assertEqual(quote.data["phi_huy_neu_huy_hom_nay"]["phi_huy"], preview.data["phi_huy"])
+
     # ---------- báo giá ----------
     def test_bao_gia_theo_nhom_tuoi(self):
         # 2 người lớn (30, 12 tuổi) + 1 trẻ em (8 tuổi) + 1 em bé (1 tuổi)
