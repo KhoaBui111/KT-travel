@@ -171,8 +171,26 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 25 * 1024 * 1024  # 25 MB
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "").strip()
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "").strip()
+if EMAIL_HOST_USER and EMAIL_HOST_PASSWORD:
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_HOST = "smtp.gmail.com"
+    EMAIL_PORT = 587
+    EMAIL_USE_TLS = True
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL") or (
+    f"KT Travel <{EMAIL_HOST_USER}>" if EMAIL_HOST_USER else "KT Travel <noreply@localhost>"
+)
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "https://kt-travel.vercel.app")
+
 REST_FRAMEWORK = {
-    "DEFAULT_THROTTLE_RATES": {"tra_cuu_don": "5/min"},
+    "DEFAULT_THROTTLE_RATES": {
+        "tra_cuu_don": "5/min",
+        "password_reset": "3/h",
+    },
 }
 
 

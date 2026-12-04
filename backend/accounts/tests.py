@@ -1,11 +1,16 @@
 from unittest.mock import patch
+from urllib.parse import parse_qs, unquote, urlparse
 
 from django.contrib.auth.hashers import make_password
+from django.core import mail, signing
+from django.core.cache import cache
 from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from .models import TaiKhoan
+from .password_reset import TOKEN_DAT_LAI_SALT, tao_token_dat_lai
+from .token import dau_van_tay_mat_khau, tao_token
 
 
 class DangKyAPITest(APITestCase):
@@ -143,6 +148,130 @@ class DoiMatKhauAPITest(APITestCase):
         self.assertEqual(self.doi("DuLich@2026", "BienXanh#2027").status_code, 401)
 
 
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+class PasswordResetAPITest(APITestCase):
+    request_url = "/api/auth/password-reset/"
+    confirm_url = "/api/auth/password-reset/confirm/"
+    thong_bao = "Nếu email có trong hệ thống, bạn sẽ nhận được thư hướng dẫn trong vài phút."
+    loi_link = "Link đặt lại mật khẩu không hợp lệ hoặc đã hết hạn."
+
+    def setUp(self):
+        cache.clear()
+        self.tk = TaiKhoan(email="khach@gmail.com", ho_ten="Khách A")
+        self.tk.set_mat_khau("DuLich@2026")
+        self.tk.save()
+
+    def yeu_cau(self, email):
+        return self.client.post(self.request_url, {"email": email}, format="json")
+
+    def token_trong_thu(self):
+        link = next(
+            line for line in mail.outbox[0].body.splitlines()
+            if "/dat-lai-mat-khau?" in line
+        )
+        return parse_qs(urlparse(link).query)["token"][0]
+
+    def xac_nhan(self, token, mat_khau="BienXanh#2027"):
+        return self.client.post(
+            self.confirm_url,
+            {"token": token, "mat_khau_moi": mat_khau},
+            format="json",
+        )
+
+    def test_gui_thu_co_link_va_email_khong_ton_tai_nhan_cung_thong_bao(self):
+        da_dang_ky = self.yeu_cau("  KHACH@GMAIL.COM ")
+        khong_dang_ky = self.yeu_cau("khong-co@gmail.com")
+
+        self.assertEqual(da_dang_ky.status_code, status.HTTP_200_OK)
+        self.assertEqual(khong_dang_ky.status_code, status.HTTP_200_OK)
+        self.assertEqual(da_dang_ky.data, {"detail": self.thong_bao})
+        self.assertEqual(khong_dang_ky.data, da_dang_ky.data)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].subject, "[KT Travel] Đặt lại mật khẩu")
+        self.assertEqual(mail.outbox[0].to, [self.tk.email])
+        token = self.token_trong_thu()
+        self.assertIn("https://kt-travel.vercel.app/dat-lai-mat-khau?", mail.outbox[0].body)
+        self.assertIn(token, unquote(mail.outbox[0].alternatives[0][0]))
+        self.assertIn("hết hạn sau 30 phút", mail.outbox[0].body)
+
+    def test_tai_khoan_bi_khoa_khong_nhan_thu_va_thong_bao_khong_doi(self):
+        self.tk.trang_thai = TaiKhoan.TrangThai.BI_KHOA
+        self.tk.save(update_fields=["trang_thai"])
+
+        response = self.yeu_cau(self.tk.email)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data, {"detail": self.thong_bao})
+        self.assertEqual(mail.outbox, [])
+
+    def test_token_doi_mat_khau_mot_lan_va_vo_hieu_hoa_token_dang_nhap_cu(self):
+        self.yeu_cau(self.tk.email)
+        reset_token = self.token_trong_thu()
+        old_auth = {"HTTP_AUTHORIZATION": f"Bearer {tao_token(self.tk)}"}
+
+        response = self.xac_nhan(reset_token)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.tk.refresh_from_db()
+        self.assertTrue(self.tk.kiem_tra_mat_khau("BienXanh#2027"))
+        self.assertEqual(self.client.get("/api/auth/me/", **old_auth).status_code, 401)
+        login = self.client.post(
+            "/api/auth/login/",
+            {"email": self.tk.email, "mat_khau": "BienXanh#2027"},
+            format="json",
+        )
+        self.assertEqual(login.status_code, status.HTTP_200_OK)
+        self.assertEqual(self.xac_nhan(reset_token).status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(self.xac_nhan(reset_token).data, {"detail": self.loi_link})
+
+    def test_token_bi_sua_hoac_het_han_tra_cung_loi(self):
+        reset_token = tao_token_dat_lai(self.tk)
+        token_sai = ("A" if reset_token[0] != "A" else "B") + reset_token[1:]
+        bi_sua = self.xac_nhan(token_sai)
+        self.assertEqual(bi_sua.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(bi_sua.data, {"detail": self.loi_link})
+
+        signer = signing.TimestampSigner(salt=TOKEN_DAT_LAI_SALT)
+        payload = {
+            "ma_tk": self.tk.pk,
+            "mat_khau_dau_van_tay": self.tk.mat_khau[-10:],
+        }
+        with patch("django.core.signing.time.time", return_value=1_800_000_000):
+            het_han_token = signer.sign_object(payload)
+        with patch("django.core.signing.time.time", return_value=1_800_001_801):
+            het_han = self.xac_nhan(het_han_token)
+
+        self.assertEqual(het_han.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(het_han.data, {"detail": self.loi_link})
+
+    def test_mat_khau_yeu_bi_tu_choi(self):
+        self.yeu_cau(self.tk.email)
+
+        response = self.xac_nhan(self.token_trong_thu(), "12345678")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("mat_khau_moi", response.data)
+
+    def test_gioi_han_3_yeu_cau_moi_10_phut_moi_ip(self):
+        for i in range(3):
+            self.assertEqual(self.yeu_cau(f"khach{i}@example.com").status_code, 200)
+
+        bi_gioi_han = self.yeu_cau("khach-cuoi@example.com")
+
+        self.assertEqual(bi_gioi_han.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+    def test_google_account_fingerprint_stays_stable_without_password(self):
+        self.tk.mat_khau = make_password(None)
+        self.tk.save(update_fields=["mat_khau"])
+        auth = {"HTTP_AUTHORIZATION": f"Bearer {tao_token(self.tk)}"}
+
+        self.tk.mat_khau = make_password(None)
+        self.tk.save(update_fields=["mat_khau"])
+
+        self.assertEqual(dau_van_tay_mat_khau(None), "no-password")
+        self.assertEqual(self.client.get("/api/auth/me/", **auth).status_code, 200)
+
+
 class QuanLyTaiKhoanAPITest(APITestCase):
     """Admin: xem/tìm tài khoản, nâng/hạ quyền, khoá/mở khoá, cấp mật khẩu tạm."""
 
@@ -209,7 +338,7 @@ class QuanLyTaiKhoanAPITest(APITestCase):
                              format="json")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(self.client.post(f"{self.url}{self.khach.pk}/reset-password/",
-                                          **self.auth_khach).status_code, 403)
+                                          **self.auth_khach).status_code, 401)
 
 
 @override_settings(GOOGLE_CLIENT_ID="test-client-id.apps.googleusercontent.com")
@@ -379,6 +508,7 @@ class KhachHuyTaiKhoanAPITest(APITestCase):
     def test_tai_khoan_google_xac_nhan_bang_email(self):
         self.tk.mat_khau = make_password(None)
         self.tk.save()
+        self.auth = {"HTTP_AUTHORIZATION": f"Bearer {tao_token(self.tk)}"}
         self.assertEqual(self.huy("DuLich@2026").status_code, 400)
         self.assertEqual(self.huy(" KHACH@kt.vn ").status_code, 200)
 
