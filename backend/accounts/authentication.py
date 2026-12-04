@@ -3,7 +3,7 @@
 from rest_framework import authentication, exceptions, permissions
 
 from .models import TaiKhoan
-from .token import doc_token
+from .token import dau_van_tay_mat_khau, doc_token
 
 
 class TokenTaiKhoan(authentication.BaseAuthentication):
@@ -14,13 +14,15 @@ class TokenTaiKhoan(authentication.BaseAuthentication):
         if not header.startswith(self.keyword + " "):
             return None  # không gửi token -> coi như khách vãng lai
 
-        ma_tk = doc_token(header[len(self.keyword) + 1 :].strip())
-        if ma_tk is None:
+        du_lieu = doc_token(header[len(self.keyword) + 1 :].strip())
+        if not isinstance(du_lieu, dict) or du_lieu.get("ma_tk") is None:
             raise exceptions.AuthenticationFailed("Phiên đăng nhập không hợp lệ hoặc đã hết hạn.")
 
-        tai_khoan = TaiKhoan.objects.filter(ma_tk=ma_tk).first()
+        tai_khoan = TaiKhoan.objects.filter(ma_tk=du_lieu["ma_tk"]).first()
         if tai_khoan is None or tai_khoan.trang_thai != TaiKhoan.TrangThai.HOAT_DONG:
             raise exceptions.AuthenticationFailed("Tài khoản không tồn tại hoặc đã bị khóa.")
+        if du_lieu.get("mat_khau_dau_van_tay") != dau_van_tay_mat_khau(tai_khoan.mat_khau):
+            raise exceptions.AuthenticationFailed("Phiên đăng nhập không hợp lệ hoặc đã hết hạn.")
         return (tai_khoan, None)
 
     def authenticate_header(self, request):

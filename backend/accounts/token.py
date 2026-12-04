@@ -12,14 +12,24 @@ SALT = "kt-travel.dang-nhap"
 TOKEN_HET_HAN = 60 * 60 * 24 * 7  # 7 ngày
 
 
+def dau_van_tay_mat_khau(mat_khau_bam):
+    return mat_khau_bam[-10:]
+
+
 def tao_token(tai_khoan):
-    return signing.dumps({"ma_tk": tai_khoan.ma_tk}, salt=SALT)
+    return signing.dumps(
+        {
+            "ma_tk": tai_khoan.ma_tk,
+            "mat_khau_dau_van_tay": dau_van_tay_mat_khau(tai_khoan.mat_khau),
+        },
+        salt=SALT,
+    )
 
 
 def doc_token(token):
-    """Trả về ma_tk nếu token hợp lệ, ngược lại trả về None."""
+    """Trả về payload nếu token hợp lệ, ngược lại trả về None."""
     try:
         du_lieu = signing.loads(token, salt=SALT, max_age=TOKEN_HET_HAN)
     except signing.BadSignature:  # gồm cả SignatureExpired
         return None
-    return du_lieu.get("ma_tk")
+    return du_lieu
