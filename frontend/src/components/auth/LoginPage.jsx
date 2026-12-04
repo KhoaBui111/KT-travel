@@ -81,7 +81,7 @@ const LoginPage = () => {
               <label className="form-label">
                 Mật khẩu<span className="required">*</span>
               </label>
-              <Link to="/thong-tin/lien-he" className="forgot-link">Quên mật khẩu?</Link>
+              <Link to="/quen-mat-khau" className="forgot-link">Quên mật khẩu?</Link>
             </div>
             <div className="input-password-wrapper">
               <input
@@ -113,11 +113,6 @@ const LoginPage = () => {
         <p className="login-register-text">
           Chưa có tài khoản?{' '}
           <Link to="/register" className="register-link">Đăng ký</Link>
-        </p>
-
-        <p className="login-register-text" style={{ marginTop: 8 }}>
-          Quên mật khẩu?{' '}
-          <Link to="/tra-cuu-don" className="register-link">Tra cứu đơn bằng mã đơn + SĐT</Link>
         </p>
 
         {/* Divider */}

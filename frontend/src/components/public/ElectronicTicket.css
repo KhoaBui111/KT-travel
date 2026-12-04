@@ -491,15 +491,13 @@
   .fb-toasts,
   .breadcrumb,
   .txn-actions,
-  .lookup-form-card,
-  .lookup-header-bar,
   .no-print {
     display: none !important;
   }
 
   body,
   .transaction-detail-page,
-  .order-lookup-page {
+  .transaction-detail-page {
     background: #fff !important;
   }
 

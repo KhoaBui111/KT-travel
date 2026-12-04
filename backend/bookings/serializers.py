@@ -216,11 +216,6 @@ class XacNhanHoanTienSerializer(serializers.Serializer):
     ma_giao_dich = serializers.CharField(max_length=100, required=False, allow_blank=True)
 
 
-class TraCuuDonSerializer(serializers.Serializer):
-    ma_don = serializers.IntegerField(min_value=1)
-    so_dien_thoai = serializers.CharField(max_length=30)
-
-
 class NhanVienSerializer(serializers.ModelSerializer):
     class Meta:
         model = NhanVien

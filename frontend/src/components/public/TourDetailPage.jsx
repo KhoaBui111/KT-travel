@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { FiChevronRight, FiMapPin, FiClock, FiCalendar } from 'react-icons/fi';
+import { FiChevronRight, FiMapPin, FiClock, FiCalendar, FiHeart } from 'react-icons/fi';
 import { MdFlight } from 'react-icons/md';
 import { FaPlus, FaMinus, FaCheckCircle } from 'react-icons/fa';
 import Header from '../common/Header';
@@ -10,6 +10,12 @@ import StarRating from '../common/StarRating';
 import { notify } from '../common/feedback';
 import TourTripInfo from './TourTripInfo';
 import { formatGio } from '../../utils/tripFormatters';
+import {
+  addFavorite,
+  getCancellationPolicy,
+  removeFavorite,
+} from '../../services/bookingService';
+import CancellationPolicy from '../common/CancellationPolicy';
 import './TourDetailPage.css';
 
 /**
@@ -23,9 +29,12 @@ const TourDetailPage = () => {
   // Lấy tour theo ID từ API
   const [tour, setTour] = useState(null);
   const [reviews, setReviews] = useState(null); // đánh giá của khách đã đi tour
+  const [policy, setPolicy] = useState(null);
+  const [favorite, setFavorite] = useState(false);
 
   useEffect(() => {
     getTourReviews(id).then(setReviews).catch(() => setReviews(null));
+    getCancellationPolicy().then(setPolicy).catch(() => setPolicy(null));
   }, [id]);
   const [loading, setLoading] = useState(true);
 
@@ -36,6 +45,10 @@ const TourDetailPage = () => {
       .catch(() => setTour(null)) // 404 hoặc lỗi mạng -> coi như không tìm thấy
       .finally(() => setLoading(false));
   }, [id]);
+
+  useEffect(() => {
+    setFavorite(Boolean(tour?.is_favorite));
+  }, [tour]);
 
   // State quản lý ảnh gallery đang chọn
   const [selectedImage, setSelectedImage] = useState(0);
@@ -130,6 +143,21 @@ const TourDetailPage = () => {
     });
   };
 
+  const toggleFavorite = async () => {
+    if (!localStorage.getItem('authToken')) {
+      notify.info('Vui lòng đăng nhập để lưu tour yêu thích.');
+      navigate('/login');
+      return;
+    }
+    try {
+      if (favorite) await removeFavorite(tour.id);
+      else await addFavorite(tour.id);
+      setFavorite(!favorite);
+    } catch (error) {
+      notify.error(error.detail || 'Không thể cập nhật tour yêu thích.');
+    }
+  };
+
   return (
     <div className="tour-detail-page">
       <Header />
@@ -168,7 +196,11 @@ const TourDetailPage = () => {
 
           {/* Cột phải: Thông tin tour */}
           <div className="tour-info-panel">
-            <h1 className="tour-detail-title">{tour.name}</h1>
+            <div className="tour-title-row"><h1 className="tour-detail-title">{tour.name}</h1>
+              <button type="button" className="tour-favorite-button" onClick={toggleFavorite}
+                aria-label={favorite ? 'Bỏ yêu thích' : 'Thêm vào yêu thích'}>
+                <FiHeart fill={favorite ? 'currentColor' : 'none'} />
+              </button></div>
             {tour.review_count > 0 && (
               <p style={{ margin: '4px 0 12px' }}>
                 <StarRating value={tour.rating} /> <strong>{tour.rating}</strong>/5
@@ -203,6 +235,8 @@ const TourDetailPage = () => {
 
             {/* Chọn ngày khởi hành */}
             <div className="tour-dates">
+              {policy && <CancellationPolicy policy={policy} departureDate={departure?.date}
+                holiday={departure?.holiday} />}
               <h3 className="info-label">
                 <FiCalendar className="info-label-icon" />
                 Ngày khởi hành

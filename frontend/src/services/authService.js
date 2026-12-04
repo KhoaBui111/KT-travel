@@ -66,6 +66,12 @@ export const register = ({ email, matKhau, hoTen, soDienThoai }) =>
     so_dien_thoai: soDienThoai || null,
   });
 
+export const requestPasswordReset = (email) =>
+  request('/auth/password-reset/', { email });
+
+export const confirmPasswordReset = (token, matKhauMoi) =>
+  request('/auth/password-reset/confirm/', { token, mat_khau_moi: matKhauMoi });
+
 // Đăng nhập: lưu token + thông tin hiển thị vào localStorage
 // (giữ các key cũ isLoggedIn/userName/userRole để Header, Sidebar... chạy như trước)
 export async function login(email, matKhau) {
@@ -145,3 +151,9 @@ export const getMe = () => adminRequest('/auth/me/');
 // Khách tự huỷ tài khoản. xacNhan = mật khẩu (tài khoản Google chưa có mật khẩu: email)
 export const deleteMyAccount = (xacNhan) =>
   adminRequest('/auth/me/', { method: 'DELETE', body: { xac_nhan: xacNhan } });
+
+export const listCoupons = () => adminRequest('/coupons/');
+export const createCoupon = (coupon) =>
+  adminRequest('/coupons/', { method: 'POST', body: coupon });
+export const updateCoupon = (id, coupon) =>
+  adminRequest(`/coupons/${id}/`, { method: 'PATCH', body: coupon });

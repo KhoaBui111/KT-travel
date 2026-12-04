@@ -74,7 +74,8 @@ const PaymentPage = () => {
           departureId: bookingState.departure.id,
           passengers: bookingState.passengers,
           contact: bookingState.customerInfo,
-          paymentMethod: selectedMethod
+          paymentMethod: selectedMethod,
+          coupon: bookingState.couponCode,
         })
       );
       if (selectedMethod === 'VNPAY') {
@@ -113,7 +114,13 @@ const PaymentPage = () => {
         {/* Nội dung thanh toán */}
         <div className="payment-content">
           <p style={{ marginTop: 0 }}>
-            Tổng tiền: <strong>{formatCurrency(bookingState.quote.tong_tien)}</strong>
+            {bookingState.quote.so_tien_giam > 0 && <>
+              Tạm tính: {formatCurrency(bookingState.quote.tong_tien)} · Giảm:
+              {' '}{formatCurrency(bookingState.quote.so_tien_giam)} ·{' '}
+            </>}
+            Tổng tiền: <strong>{formatCurrency(
+              bookingState.quote.tong_tien_sau_giam ?? bookingState.quote.tong_tien
+            )}</strong>
           </p>
 
           {METHODS.map((m) => (

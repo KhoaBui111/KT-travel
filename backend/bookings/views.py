@@ -1,12 +1,9 @@
-import re
-
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import exceptions, generics, status
 from rest_framework.response import Response
-from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
 
 from accounts.authentication import DaDangNhap, LaQuanTri, TokenTaiKhoan
@@ -24,38 +21,9 @@ from .serializers import (
     NhanVienSerializer,
     PhanCongSerializer,
     ThongKeSerializer,
-    TraCuuDonSerializer,
     XacNhanHoanTienSerializer,
     XacNhanThanhToanSerializer,
 )
-
-
-class TraCuuDonThrottle(SimpleRateThrottle):
-    scope = "tra_cuu_don"
-
-    def get_cache_key(self, request, view):
-        return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
-
-
-class TraCuuDonView(APIView):
-    authentication_classes = []
-    permission_classes = []
-    throttle_classes = [TraCuuDonThrottle]
-
-    def post(self, request):
-        s = TraCuuDonSerializer(data=request.data)
-        s.is_valid(raise_exception=True)
-        so_dt = re.sub(r"\D", "", s.validated_data["so_dien_thoai"])
-        don = DonDatTour.objects.select_related(
-            "lich_khoi_hanh__tour", "tai_khoan"
-        ).prefetch_related(
-            "hanh_khach__nhom", "thanh_toan", "lich_khoi_hanh__tour__lich_trinh"
-        ).filter(pk=s.validated_data["ma_don"]).first()
-        if len(so_dt) < 9 or not don or re.sub(r"\D", "", don.sdt_lien_he) != so_dt:
-            return Response({"detail": "Không tìm thấy đơn phù hợp."}, status=404)
-        data = DonDatTourSerializer(don).data
-        data.pop("email_tai_khoan", None)
-        return Response(data)
 
 
 class QuanLyNhanVienView(APIView):

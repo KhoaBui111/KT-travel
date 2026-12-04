@@ -131,7 +131,9 @@ const CustomerDetailPage = () => {
   };
 
   const openRefundModal = () => {
-    setRefundMethod('CHUYEN_KHOAN');
+    const original = booking.phuong_thuc_tt;
+    setRefundMethod(original === 'VNPAY' ? 'VNPAY' :
+      original === 'VAN_PHONG' ? 'TIEN_MAT' : 'CHUYEN_KHOAN');
     setRefundTxnCode('');
     setRefundModalOpen(true);
   };

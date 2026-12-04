@@ -35,7 +35,7 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
 const GIOI_TINH = { Nam: 'NAM', 'Nữ': 'NU', Khác: 'KHAC' };
 
 // Ghép dữ liệu từ các bước đặt tour thành body gửi API
-export function buildBookingPayload({ departureId, passengers, contact, paymentMethod }) {
+export function buildBookingPayload({ departureId, passengers, contact, paymentMethod, coupon }) {
   return {
     lich_khoi_hanh: departureId,
     hanh_khach: passengers.map((p) => ({
@@ -51,11 +51,12 @@ export function buildBookingPayload({ departureId, passengers, contact, paymentM
       email_lien_he: contact.email,
     }),
     ...(paymentMethod && { phuong_thuc_tt: paymentMethod }),
+    ...(coupon && { ma_giam_gia: coupon }),
   };
 }
 
 export const quoteBooking = (payload) =>
-  request('/bookings/quote/', { method: 'POST', body: payload, auth: false });
+  request('/bookings/quote/', { method: 'POST', body: payload });
 
 export const createBooking = (payload) =>
   request('/bookings/', { method: 'POST', body: payload });
@@ -70,13 +71,21 @@ export const getMyBookings = (loc = {}) => {
 
 export const getBooking = (id) => request(`/bookings/${id}/`);
 
-// Tra cứu đơn không cần đăng nhập bằng mã đơn + số điện thoại liên hệ
-export const lookupBooking = (maDon, soDienThoai) =>
-  request('/bookings/lookup/', {
-    method: 'POST',
-    body: { ma_don: Number(maDon), so_dien_thoai: String(soDienThoai || '').trim() },
-    auth: false,
-  });
+let cancellationPolicyPromise;
+export const getCancellationPolicy = () => {
+  if (!cancellationPolicyPromise) {
+    cancellationPolicyPromise = request('/bookings/cancellation-policy/', { auth: false })
+      .catch((error) => {
+        cancellationPolicyPromise = null;
+        throw error;
+      });
+  }
+  return cancellationPolicyPromise;
+};
+
+export const addFavorite = (id) => request(`/tours/${id}/favorite/`, { method: 'POST' });
+export const removeFavorite = (id) => request(`/tours/${id}/favorite/`, { method: 'DELETE' });
+export const getFavorites = () => request('/tours/favorites/');
 
 // Huỷ đơn: xem trước phí huỷ (GET) rồi mới huỷ thật (POST)
 export const previewCancel = (id) => request(`/bookings/${id}/cancel/`);

@@ -1,9 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { FiArrowLeft } from 'react-icons/fi';
 import Header from '../common/Header';
 import Stepper from '../common/Stepper';
 import { formatCurrency } from '../../data/mockData';
+import { buildBookingPayload, quoteBooking } from '../../services/bookingService';
+import { notify } from '../common/feedback';
+import CancellationPolicy from '../common/CancellationPolicy';
 import './ConfirmTourPage.css';
 
 /**
@@ -16,6 +19,8 @@ const ConfirmTourPage = () => {
   const location = useLocation();
   const bookingState = location.state || {};
   const { tour, customerInfo: customer, quote } = bookingState;
+  const [coupon, setCoupon] = useState(bookingState.couponCode || '');
+  const [busy, setBusy] = useState(false);
 
   // Vào thẳng URL mà chưa qua các bước trước -> quay về trang chủ
   if (!quote || !customer) return <Navigate to="/" replace />;
@@ -29,6 +34,44 @@ const ConfirmTourPage = () => {
   // Xử lý xác nhận -> sang bước chọn phương thức thanh toán
   const handleConfirmPayment = () => {
     navigate('/booking/payment', { state: bookingState });
+  };
+
+  const applyCoupon = async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      const nextQuote = await quoteBooking(buildBookingPayload({
+        departureId: bookingState.departure.id,
+        passengers: bookingState.passengers,
+        coupon: coupon.trim(),
+      }));
+      navigate('/booking/confirm', { replace: true, state: {
+        ...bookingState, quote: nextQuote, couponCode: coupon.trim().toUpperCase(),
+      } });
+      notify.success('Đã áp dụng mã giảm giá.');
+    } catch (error) {
+      notify.error(error.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removeCoupon = async () => {
+    setCoupon('');
+    setBusy(true);
+    try {
+      const nextQuote = await quoteBooking(buildBookingPayload({
+        departureId: bookingState.departure.id,
+        passengers: bookingState.passengers,
+      }));
+      navigate('/booking/confirm', { replace: true, state: {
+        ...bookingState, quote: nextQuote, couponCode: '',
+      } });
+    } catch (error) {
+      notify.error(error.message);
+    } finally {
+      setBusy(false);
+    }
   };
 
   // Xử lý hủy -> về trang chi tiết tour
@@ -96,9 +139,29 @@ const ConfirmTourPage = () => {
             ))}
             <div className="confirm-info-row highlight">
               <span className="confirm-info-label">Tổng tiền</span>
-              <span className="confirm-info-value price">{formatCurrency(quote.tong_tien)}</span>
+              <span className="confirm-info-value price">{formatCurrency(
+                quote.tong_tien_sau_giam ?? quote.tong_tien
+              )}</span>
             </div>
+            {!!quote.so_tien_giam && <div className="confirm-info-row">
+              <span className="confirm-info-label">Giảm</span>
+              <span className="confirm-info-value">-{formatCurrency(quote.so_tien_giam)}</span>
+            </div>}
           </div>
+
+          <form className="coupon-apply-form" onSubmit={applyCoupon}>
+            <label htmlFor="coupon-code">Mã giảm giá</label>
+            <input id="coupon-code" value={coupon}
+              onChange={(event) => setCoupon(event.target.value)}
+              placeholder="Nhập mã giảm giá"
+              disabled={busy || Boolean(bookingState.couponCode)} />
+            {bookingState.couponCode ? <button type="button" onClick={removeCoupon} disabled={busy}>
+              Gỡ mã</button> : <button type="submit" disabled={busy || !coupon.trim()}>
+              {busy ? 'Đang kiểm tra...' : 'Áp dụng'}</button>}
+            <small>Mã giảm giá không thể thêm sau khi thanh toán.</small>
+          </form>
+          <CancellationPolicy departureDate={bookingState.departure?.date}
+            holiday={bookingState.departure?.holiday} fee={quote.phi_huy_neu_huy_hom_nay} />
 
           {/* Buttons */}
           <div className="confirm-buttons">

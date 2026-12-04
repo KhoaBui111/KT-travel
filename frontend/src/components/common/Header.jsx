@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { FiSearch, FiBell, FiChevronDown, FiShoppingCart, FiKey, FiLogOut, FiShield, FiUserX } from 'react-icons/fi';
+import {
+  FiSearch, FiBell, FiChevronDown, FiShoppingCart, FiKey, FiLogOut, FiShield, FiUserX, FiHeart,
+} from 'react-icons/fi';
 import { FaUserCircle } from 'react-icons/fa';
 import { getTourMenu } from '../../services/tourService';
 import { xoaPhienDangNhap } from '../../services/session';
@@ -194,10 +196,6 @@ const Header = ({ isLoggedIn, onLogout }) => {
               {activeDrop === 'international' && renderTourMenu('international')}
             </div>
 
-            {/* Tra cứu đơn */}
-            <Link to="/tra-cuu-don" className="nav-link" onClick={closeAll}>
-              Tra cứu đơn
-            </Link>
           </nav>
 
           {/* Phần bên phải */}
@@ -265,9 +263,9 @@ const Header = ({ isLoggedIn, onLogout }) => {
                         <FiShoppingCart className="user-link-icon" />
                         Đơn đặt tour
                       </Link>
-                      <Link to="/tra-cuu-don" className="dropdown-link user-link" onClick={closeAll}>
-                        <FiSearch className="user-link-icon" />
-                        Tra cứu đơn
+                      <Link to="/yeu-thich" className="dropdown-link user-link" onClick={closeAll}>
+                        <FiHeart className="user-link-icon" />
+                        Tour yêu thích
                       </Link>
                       <button 
                         type="button"
