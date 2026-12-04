@@ -10,7 +10,7 @@ from rest_framework.test import APITestCase
 
 from .models import TaiKhoan
 from .password_reset import TOKEN_DAT_LAI_SALT, tao_token_dat_lai
-from .token import tao_token
+from .token import dau_van_tay_mat_khau, tao_token
 
 
 class DangKyAPITest(APITestCase):
@@ -260,6 +260,17 @@ class PasswordResetAPITest(APITestCase):
 
         self.assertEqual(bi_gioi_han.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
 
+    def test_google_account_fingerprint_stays_stable_without_password(self):
+        self.tk.mat_khau = make_password(None)
+        self.tk.save(update_fields=["mat_khau"])
+        auth = {"HTTP_AUTHORIZATION": f"Bearer {tao_token(self.tk)}"}
+
+        self.tk.mat_khau = make_password(None)
+        self.tk.save(update_fields=["mat_khau"])
+
+        self.assertEqual(dau_van_tay_mat_khau(None), "no-password")
+        self.assertEqual(self.client.get("/api/auth/me/", **auth).status_code, 200)
+
 
 class QuanLyTaiKhoanAPITest(APITestCase):
     """Admin: xem/tìm tài khoản, nâng/hạ quyền, khoá/mở khoá, cấp mật khẩu tạm."""
@@ -327,7 +338,7 @@ class QuanLyTaiKhoanAPITest(APITestCase):
                              format="json")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(self.client.post(f"{self.url}{self.khach.pk}/reset-password/",
-                                          **self.auth_khach).status_code, 403)
+                                          **self.auth_khach).status_code, 401)
 
 
 @override_settings(GOOGLE_CLIENT_ID="test-client-id.apps.googleusercontent.com")
@@ -497,6 +508,7 @@ class KhachHuyTaiKhoanAPITest(APITestCase):
     def test_tai_khoan_google_xac_nhan_bang_email(self):
         self.tk.mat_khau = make_password(None)
         self.tk.save()
+        self.auth = {"HTTP_AUTHORIZATION": f"Bearer {tao_token(self.tk)}"}
         self.assertEqual(self.huy("DuLich@2026").status_code, 400)
         self.assertEqual(self.huy(" KHACH@kt.vn ").status_code, 200)
 

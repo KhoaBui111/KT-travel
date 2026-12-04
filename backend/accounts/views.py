@@ -8,7 +8,7 @@ from django.db import transaction
 from django.db.models import Count, Q
 from rest_framework import generics, permissions, serializers, status
 from rest_framework.response import Response
-from rest_framework.throttling import SimpleRateThrottle
+from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
 from .authentication import DaDangNhap, LaQuanTri, TokenTaiKhoan
@@ -56,14 +56,8 @@ class DangNhapView(APIView):
         )
 
 
-class PasswordResetThrottle(SimpleRateThrottle):
+class PasswordResetThrottle(AnonRateThrottle):
     scope = "password_reset"
-
-    def get_rate(self):
-        return "3/10min"
-
-    def parse_rate(self, rate):
-        return int(rate.split("/", maxsplit=1)[0]), 10 * 60
 
 
 class PasswordResetView(APIView):
