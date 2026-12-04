@@ -7,6 +7,8 @@ from .views import (
     DonDatTourListCreateView,
     HoanThanhDonView,
     HuyDonView,
+    MaGiamGiaDetailView,
+    MaGiamGiaListCreateView,
     NhomTuoiView,
     ThanhToanVNPayView,
     ThongKeView,

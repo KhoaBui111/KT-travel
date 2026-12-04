@@ -15,7 +15,14 @@ from accounts.token import tao_token
 from tours.models import LichKhoiHanh, NhanVien, PhanCong, Tour
 
 from . import emails, services, vnpay
-from .models import DonDatTour, HoanTien, NhomTuoi, ThamSo, ThanhToan
+from .models import (
+    DonDatTour,
+    HoanTien,
+    MaGiamGia,
+    NhomTuoi,
+    ThamSo,
+    ThanhToan,
+)
 
 
 def dang_nhap(email, vai_tro="KHACH_HANG"):
@@ -71,6 +78,79 @@ class DatTourAPITest(DatTourBase):
     # ---------- dữ liệu cấu hình ----------
     def test_migration_tao_san_3_nhom_tuoi(self):
         self.assertEqual(NhomTuoi.objects.count(), 3)
+
+    def tao_ma(self, **overrides):
+        data = {
+            "ma": "SAVE10", "loai": MaGiamGia.Loai.PHAN_TRAM, "gia_tri": 10,
+            "ngay_bat_dau": date.today() - timedelta(days=1),
+            "ngay_ket_thuc": date.today() + timedelta(days=1),
+        }
+        data.update(overrides)
+        return MaGiamGia.objects.create(**data)
+
+    def test_coupon_discount_quote_and_booking_count(self):
+        self.tao_ma(giam_toi_da=100_000)
+        body = self.du_lieu(30, ma_giam_gia="save10")
+        quote = self.client.post(f"{self.url}quote/", body, format="json", **self.auth)
+        self.assertEqual(quote.status_code, 200, quote.data)
+        self.assertEqual(quote.data["so_tien_giam"], 100_000)
+        booked = self.client.post(self.url, body, format="json", **self.auth)
+        self.assertEqual(booked.status_code, 201, booked.data)
+        self.assertEqual(booked.data["tong_tien"], 1_900_000)
+        self.assertEqual(MaGiamGia.objects.get().so_luot_da_dung, 1)
+
+    def test_fixed_coupon_is_capped_at_order_total(self):
+        self.tao_ma(loai=MaGiamGia.Loai.SO_TIEN, gia_tri=9_000_000)
+        quote = self.client.post(
+            f"{self.url}quote/", self.du_lieu(30, ma_giam_gia="SAVE10"), format="json"
+        )
+        self.assertEqual(quote.data["so_tien_giam"], 2_000_000)
+
+    def test_coupon_rejects_expired_paused_and_minimum(self):
+        for data in (
+            {"ngay_ket_thuc": date.today() - timedelta(days=1)},
+            {"trang_thai": MaGiamGia.TrangThai.TAM_DUNG},
+            {"don_toi_thieu": 9_000_000},
+        ):
+            MaGiamGia.objects.all().delete()
+            self.tao_ma(**data)
+            response = self.client.post(
+                f"{self.url}quote/", self.du_lieu(30, ma_giam_gia="SAVE10"), format="json"
+            )
+            self.assertEqual(response.status_code, 400)
+
+    def test_coupon_single_use_and_unpaid_cancel_releases_use(self):
+        self.tao_ma(so_luot_toi_da=1)
+        first = self.client.post(
+            self.url, self.du_lieu(30, ma_giam_gia="SAVE10"), format="json", **self.auth
+        )
+        self.assertEqual(first.status_code, 201, first.data)
+        self.assertEqual(self.client.post(
+            self.url, self.du_lieu(30, ma_giam_gia="SAVE10"), format="json", **self.auth
+        ).status_code, 400)
+        cancelled = self.client.post(f"{self.url}{first.data['id']}/cancel/", {}, format="json",
+                                     **self.auth)
+        self.assertEqual(cancelled.status_code, 200, cancelled.data)
+        self.assertEqual(MaGiamGia.objects.get().so_luot_da_dung, 0)
+
+    def test_account_cannot_reuse_coupon_and_paid_cancel_keeps_use(self):
+        self.tao_ma()
+        payload = self.du_lieu(30, ma_giam_gia="SAVE10")
+        first = self.client.post(self.url, payload, format="json", **self.auth)
+        self.assertEqual(first.status_code, 201, first.data)
+        second = self.client.post(self.url, payload, format="json", **self.auth)
+        self.assertEqual(second.status_code, 400)
+        DonDatTour.objects.filter(pk=first.data["id"]).update(trang_thai="DA_XAC_NHAN")
+        self.client.post(f"{self.url}{first.data['id']}/cancel/", {}, format="json", **self.auth)
+        self.assertEqual(MaGiamGia.objects.get().so_luot_da_dung, 1)
+
+    def test_coupon_admin_api_denies_customer_and_has_no_delete(self):
+        response = self.client.get("/api/coupons/", **self.auth)
+        self.assertEqual(response.status_code, 403)
+        _, admin = dang_nhap("admin-coupon@kt.vn", "QUAN_TRI")
+        coupon = self.tao_ma()
+        response = self.client.delete(f"/api/coupons/{coupon.pk}/", **admin)
+        self.assertEqual(response.status_code, 405)
 
     # ---------- báo giá ----------
     def test_bao_gia_theo_nhom_tuoi(self):

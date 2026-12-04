@@ -2,7 +2,12 @@ from django.contrib import admin
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from bookings.views import PhanCongView, QuanLyNhanVienView
+from bookings.views import (
+    MaGiamGiaDetailView,
+    MaGiamGiaListCreateView,
+    PhanCongView,
+    QuanLyNhanVienView,
+)
 from tours.views import TourViewSet
 
 router = DefaultRouter()
@@ -12,6 +17,10 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/auth/", include("accounts.urls")),
     path("api/bookings/", include("bookings.urls")),
+    path("api/coupons/", MaGiamGiaListCreateView.as_view(), name="coupons"),
+    path(
+        "api/coupons/<int:pk>/", MaGiamGiaDetailView.as_view(), name="coupon-detail"
+    ),
     path("api/staff/", QuanLyNhanVienView.as_view(), name="staff"),
     path("api/staff/<int:pk>/", QuanLyNhanVienView.as_view(), name="staff-detail"),
     path(

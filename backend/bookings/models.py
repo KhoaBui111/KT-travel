@@ -85,6 +85,10 @@ class DonDatTour(models.Model):
     lich_khoi_hanh = models.ForeignKey(
         LichKhoiHanh, on_delete=models.PROTECT, db_column="ma_lkh", related_name="don_dat"
     )
+    ma_giam_gia = models.ForeignKey(
+        "MaGiamGia", on_delete=models.PROTECT, db_column="ma_giam_gia",
+        null=True, blank=True, related_name="don_dat",
+    )
 
     class Meta:
         db_table = "don_dat_tour"
@@ -92,6 +96,70 @@ class DonDatTour(models.Model):
 
     def __str__(self):
         return f"Đơn #{self.ma_don}"
+
+
+class MaGiamGia(models.Model):
+    class Loai(models.TextChoices):
+        PHAN_TRAM = "PHAN_TRAM", "Phần trăm"
+        SO_TIEN = "SO_TIEN", "Số tiền"
+
+    class TrangThai(models.TextChoices):
+        HOAT_DONG = "HOAT_DONG", "Hoạt động"
+        TAM_DUNG = "TAM_DUNG", "Tạm dừng"
+
+    ma_giam_gia = models.AutoField(primary_key=True)
+    ma = models.CharField(max_length=40, unique=True)
+    loai = models.CharField(max_length=20, choices=Loai.choices)
+    gia_tri = models.DecimalField(max_digits=14, decimal_places=0)
+    giam_toi_da = models.DecimalField(max_digits=14, decimal_places=0, null=True, blank=True)
+    don_toi_thieu = models.DecimalField(max_digits=14, decimal_places=0, default=0)
+    ngay_bat_dau = models.DateField()
+    ngay_ket_thuc = models.DateField()
+    so_luot_toi_da = models.PositiveIntegerField(null=True, blank=True)
+    so_luot_da_dung = models.PositiveIntegerField(default=0)
+    trang_thai = models.CharField(
+        max_length=20, choices=TrangThai.choices, default=TrangThai.HOAT_DONG
+    )
+    ngay_tao = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "ma_giam_gia"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(loai__in=["PHAN_TRAM", "SO_TIEN"]), name="mgg_loai_hop_le"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(trang_thai__in=["HOAT_DONG", "TAM_DUNG"]),
+                name="mgg_trang_thai_hop_le",
+            ),
+            models.CheckConstraint(condition=models.Q(gia_tri__gt=0), name="mgg_gia_tri_duong"),
+            models.CheckConstraint(
+                condition=(models.Q(loai="SO_TIEN") | models.Q(gia_tri__lte=100)),
+                name="mgg_phan_tram_toi_da_100",
+            ),
+            models.CheckConstraint(
+                condition=(models.Q(loai="SO_TIEN", giam_toi_da__isnull=True)
+                           | models.Q(loai="PHAN_TRAM", giam_toi_da__gt=0)
+                           | models.Q(loai="PHAN_TRAM", giam_toi_da__isnull=True)),
+                name="mgg_giam_toi_da_hop_le",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(don_toi_thieu__gte=0), name="mgg_don_toi_thieu_khong_am"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(ngay_ket_thuc__gte=models.F("ngay_bat_dau")),
+                name="mgg_ngay_hop_le",
+            ),
+            models.CheckConstraint(
+                condition=(models.Q(so_luot_toi_da__isnull=True)
+                           | models.Q(so_luot_da_dung__lte=models.F("so_luot_toi_da"))),
+                name="mgg_luot_dung_hop_le",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        self.ma = self.ma.strip().upper()
+        return super().save(*args, **kwargs)
 
 
 class HanhKhach(models.Model):

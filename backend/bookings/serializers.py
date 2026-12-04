@@ -6,7 +6,7 @@ from rest_framework import serializers
 from tours.models import NhanVien, PhanCong
 
 from . import services
-from .models import DanhGia, DonDatTour, HanhKhach, ThamSo, ThanhToan
+from .models import DanhGia, DonDatTour, HanhKhach, MaGiamGia, ThamSo, ThanhToan
 
 
 class HanhKhachVaoSerializer(serializers.Serializer):
@@ -41,6 +41,10 @@ class DatTourSerializer(serializers.Serializer):
         choices=DonDatTour.PhuongThuc.choices, required=False
     )
     ghi_chu = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    ma_giam_gia = serializers.CharField(max_length=40, required=False, allow_blank=True)
+
+    def validate_ma_giam_gia(self, value):
+        return value.strip().upper()
 
     def validate_sdt_lien_he(self, value):
         so = re.sub(r"[\s.\-]", "", value)
@@ -117,6 +121,8 @@ class DonDatTourSerializer(serializers.ModelSerializer):
     ngay_ket_thuc = serializers.DateField(source="lich_khoi_hanh.ngay_ket_thuc")
     hanh_khach = HanhKhachRaSerializer(many=True)
     tong_tien = serializers.IntegerField()
+    so_tien_giam = serializers.IntegerField()
+    ma_giam_gia = serializers.CharField(source="ma_giam_gia.ma", allow_null=True)
     phi_huy = serializers.IntegerField(allow_null=True)
     so_tien_hoan = serializers.IntegerField(allow_null=True)
     duration = serializers.SerializerMethodField()
@@ -175,7 +181,8 @@ class DonDatTourSerializer(serializers.ModelSerializer):
         model = DonDatTour
         fields = [
             "id", "trang_thai", "ma_tour", "ten_tour", "ngay_khoi_hanh", "ngay_ket_thuc",
-            "so_nguoi_lon", "so_tre_em", "so_em_be", "tong_tien", "phuong_thuc_tt",
+            "so_nguoi_lon", "so_tre_em", "so_em_be", "tong_tien", "so_tien_giam",
+            "ma_giam_gia", "phuong_thuc_tt",
             "ngay_dat", "han_giu_cho", "ho_ten_lien_he", "sdt_lien_he", "email_lien_he",
             "ghi_chu", "hanh_khach", "duration",
             "ngay_huy", "ly_do_huy", "phi_huy", "so_tien_hoan",
@@ -184,6 +191,20 @@ class DonDatTourSerializer(serializers.ModelSerializer):
             "can_mang_theo",
         ]
         read_only_fields = fields
+
+
+class MaGiamGiaSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = MaGiamGia
+        fields = [
+            "ma_giam_gia", "ma", "loai", "gia_tri", "giam_toi_da", "don_toi_thieu",
+            "ngay_bat_dau", "ngay_ket_thuc", "so_luot_toi_da", "so_luot_da_dung",
+            "trang_thai", "ngay_tao",
+        ]
+        read_only_fields = ["ma_giam_gia", "so_luot_da_dung", "ngay_tao"]
+
+    def validate_ma(self, value):
+        return value.strip().upper()
 
 
 class HuyDonSerializer(serializers.Serializer):
