@@ -1,22 +1,22 @@
 from django.db import IntegrityError, transaction
-from django.db.models import Avg, Count, ProtectedError
+from django.db.models import Avg, BooleanField, Count, Exists, OuterRef, ProtectedError, Value
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from accounts.authentication import LaQuanTriHoacChiDoc, TokenTaiKhoan
+from accounts.authentication import DaDangNhap, LaQuanTriHoacChiDoc, TokenTaiKhoan
 from bookings.models import DanhGia
 from bookings.serializers import DanhGiaCongKhaiSerializer
 from bookings.services import huy_don_qua_han
 
-from .models import Tour
+from .models import Tour, TourYeuThich
 from .serializers import TourListSerializer, TourSerializer
 
 
 class TourViewSet(viewsets.ModelViewSet):
     """Ai cũng XEM được tour; chỉ tài khoản QUAN_TRI (có token) được thêm / sửa / xoá."""
 
-    queryset = Tour.objects.prefetch_related("lich_khoi_hanh")
+    queryset = Tour.objects.prefetch_related("lich_khoi_hanh", "lich_trinh")
     serializer_class = TourSerializer
     authentication_classes = [TokenTaiKhoan]
     permission_classes = [LaQuanTriHoacChiDoc]
@@ -27,12 +27,28 @@ class TourViewSet(viewsets.ModelViewSet):
             diem_tb=Avg("lich_khoi_hanh__don_dat__danh_gia__so_sao"),
             so_danh_gia=Count("lich_khoi_hanh__don_dat__danh_gia", distinct=True),
         )
+        user = self.request.user
+        if user.is_authenticated:
+            favorites = TourYeuThich.objects.filter(tour_id=OuterRef("pk"), tai_khoan=user)
+            qs = qs.annotate(is_favorite=Exists(favorites))
+        else:
+            qs = qs.annotate(is_favorite=Value(False, output_field=BooleanField()))
+        if self.action == "favorites":
+            return qs.filter(is_favorite=True)
         # Danh sách công khai chỉ có tour ĐANG BÁN. Trang admin gọi ?tat_ca=1 (kèm token
         # QUAN_TRI) để thấy cả tour NGỪNG BÁN. Xem chi tiết 1 tour thì vẫn mở được
         # (khách xem lại tour cũ trong lịch sử đơn), còn đặt tour đã bị chặn ở services.
         if self.action == "list" and not self._la_quan_tri_xem_tat_ca():
             qs = qs.filter(trang_thai=Tour.TrangThai.DANG_BAN)
         return qs
+
+    def get_permissions(self):
+        if self.action in {"favorites", "favorite"}:
+            return [DaDangNhap()]
+        return super().get_permissions()
+
+    def _khach_hang_only(self, request):
+        return getattr(request.user, "vai_tro", None) == "KHACH_HANG"
 
     def _la_quan_tri_xem_tat_ca(self):
         return (
@@ -41,9 +57,31 @@ class TourViewSet(viewsets.ModelViewSet):
         )
 
     def get_serializer_class(self):
-        if self.action == "list":
+        if self.action in {"list", "favorites"}:
             return TourListSerializer
         return TourSerializer
+
+    @action(detail=False, methods=["get"])
+    def favorites(self, request):
+        if not self._khach_hang_only(request):
+            return Response(
+                {"detail": "Chỉ khách hàng mới dùng được danh sách yêu thích."}, status=403
+            )
+        return Response(self.get_serializer(self.get_queryset(), many=True).data)
+
+    @action(detail=True, methods=["post", "delete"])
+    def favorite(self, request, pk=None):
+        if not self._khach_hang_only(request):
+            return Response(
+                {"detail": "Chỉ khách hàng mới dùng được danh sách yêu thích."}, status=403
+            )
+        tour = self.get_object()
+        qs = TourYeuThich.objects.filter(tai_khoan=request.user, tour=tour)
+        if request.method == "DELETE":
+            qs.delete()
+            return Response(status=204)
+        _, created = TourYeuThich.objects.get_or_create(tai_khoan=request.user, tour=tour)
+        return Response({"is_favorite": True}, status=201 if created else 200)
 
     @action(detail=True, methods=["get"])
     def reviews(self, request, pk=None):
