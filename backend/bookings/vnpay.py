@@ -14,20 +14,23 @@ Chữ ký: HMAC-SHA512( sắp xếp tham số theo tên, nối "ten=gia_tri&..."
 
 import hashlib
 import hmac
+import logging
 from datetime import timedelta
 from urllib.parse import quote_plus
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import F, Sum
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from . import emails
-from .models import DonDatTour, ThanhToan
+from .models import DonDatTour, HoanTien, MaGiamGia, ThanhToan
 
 GIO_VN = ZoneInfo("Asia/Ho_Chi_Minh")  # VNPay yêu cầu thời gian theo GMT+7
 HET_HAN_TOI_DA = timedelta(minutes=15)  # trang thanh toán VNPay mở tối đa 15 phút
+logger = logging.getLogger(__name__)
 
 
 def da_cau_hinh():
@@ -146,6 +149,27 @@ def xu_ly_ket_qua(params):
             don.trang_thai = DonDatTour.TrangThai.DA_XAC_NHAN
             don.save(update_fields=["trang_thai"])
             transaction.on_commit(lambda: emails.gui_email_thanh_toan(don))
+        elif thanh_cong and don.trang_thai == DonDatTour.TrangThai.DA_HUY:
+            da_thanh_toan_truoc = ThanhToan.objects.filter(
+                don=don, trang_thai=ThanhToan.TrangThai.THANH_CONG
+            ).exclude(pk=tt.pk).exists()
+            tong_da_thanh_toan = ThanhToan.objects.filter(
+                don=don, trang_thai=ThanhToan.TrangThai.THANH_CONG
+            ).aggregate(tong=Sum("so_tien"))["tong"] or tt.so_tien
+            hoan, tao_moi = HoanTien.objects.select_for_update().get_or_create(
+                don=don, defaults={"so_tien": tong_da_thanh_toan}
+            )
+            if not tao_moi and hoan.so_tien < tong_da_thanh_toan:
+                hoan.so_tien = tong_da_thanh_toan
+                hoan.save(update_fields=["so_tien"])
+            if don.ma_giam_gia_id and not da_thanh_toan_truoc:
+                MaGiamGia.objects.filter(pk=don.ma_giam_gia_id).update(
+                    so_luot_da_dung=F("so_luot_da_dung") + 1
+                )
+            logger.warning(
+                "VNPay succeeded for cancelled booking; refund required: order_id=%s",
+                don.pk,
+            )
         tt.don = don
     return "00", "Confirm Success", tt
 

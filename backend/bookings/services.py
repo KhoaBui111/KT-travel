@@ -22,8 +22,9 @@ Thông tin chuyến đi:
     trước khởi hành (nhân viên hay bị đổi phút chót, hiện sớm khách dễ gọi nhầm người).
 """
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
+from zoneinfo import ZoneInfo
 
 from django.db import transaction
 from django.db.models import F, Q
@@ -46,6 +47,8 @@ from .models import (
 )
 
 SO_KHACH_TOI_DA = 20
+DON_TOI_THIEU_SAU_GIAM = Decimal("10000")
+GIO_VIET_NAM = ZoneInfo("Asia/Ho_Chi_Minh")
 
 
 def tinh_tuoi(ngay_sinh, tai_ngay):
@@ -61,6 +64,10 @@ def tim_nhom(tuoi, cac_nhom):
     return None
 
 
+def ngay_hom_nay_viet_nam():
+    return timezone.now().astimezone(GIO_VIET_NAM).date()
+
+
 def lay_lich_mo_ban(ma_lkh, khoa_dong=False):
     qs = LichKhoiHanh.objects.select_related("tour")
     if khoa_dong:
@@ -70,8 +77,10 @@ def lay_lich_mo_ban(ma_lkh, khoa_dong=False):
         raise ValidationError({"lich_khoi_hanh": "Không tìm thấy ngày khởi hành này."})
     if lkh.trang_thai != LichKhoiHanh.TrangThai.MO_BAN or lkh.tour.trang_thai != "DANG_BAN":
         raise ValidationError({"lich_khoi_hanh": "Ngày khởi hành này hiện không mở bán."})
-    if lkh.ngay_khoi_hanh <= timezone.localdate():
-        raise ValidationError({"lich_khoi_hanh": "Ngày khởi hành đã qua, vui lòng chọn ngày khác."})
+    if lkh.ngay_khoi_hanh <= ngay_hom_nay_viet_nam():
+        raise ValidationError({
+            "lich_khoi_hanh": "Đã quá hạn đặt cho ngày khởi hành này, vui lòng chọn ngày khác."
+        })
     return lkh
 
 
@@ -130,12 +139,17 @@ def bao_gia(lkh, hanh_khach):
     }
 
 
-def han_giu_cho(phuong_thuc, luc):
+def han_giu_cho(phuong_thuc, luc, ngay_khoi_hanh):
     if phuong_thuc == DonDatTour.PhuongThuc.VNPAY:
-        return luc + timedelta(minutes=ThamSo.lay_so("GIU_CHO_VNPAY_PHUT", 30))
-    if phuong_thuc == DonDatTour.PhuongThuc.CHUYEN_KHOAN:
-        return luc + timedelta(hours=ThamSo.lay_so("GIU_CHO_CHUYEN_KHOAN_GIO", 24))
-    return luc + timedelta(hours=ThamSo.lay_so("GIU_CHO_VAN_PHONG_GIO", 48))
+        han = luc + timedelta(minutes=ThamSo.lay_so("GIU_CHO_VNPAY_PHUT", 30))
+    elif phuong_thuc == DonDatTour.PhuongThuc.CHUYEN_KHOAN:
+        han = luc + timedelta(hours=ThamSo.lay_so("GIU_CHO_CHUYEN_KHOAN_GIO", 24))
+    else:
+        han = luc + timedelta(hours=ThamSo.lay_so("GIU_CHO_VAN_PHONG_GIO", 48))
+    gioi_han = timezone.make_aware(
+        datetime.combine(ngay_khoi_hanh - timedelta(days=1), time.max), GIO_VIET_NAM
+    )
+    return min(han, gioi_han)
 
 
 @transaction.atomic
@@ -158,6 +172,11 @@ def dat_tour(tai_khoan, data):
         )
 
     bay_gio = timezone.now()
+    han_giu = han_giu_cho(data["phuong_thuc_tt"], bay_gio, lkh.ngay_khoi_hanh)
+    if han_giu <= bay_gio:
+        raise ValidationError({
+            "lich_khoi_hanh": "Đã quá hạn đặt cho ngày khởi hành này, vui lòng chọn ngày khác."
+        })
     don = DonDatTour.objects.create(
         tai_khoan=tai_khoan,
         lich_khoi_hanh=lkh,
@@ -172,7 +191,7 @@ def dat_tour(tai_khoan, data):
         ma_giam_gia=ma_giam_gia,
         phuong_thuc_tt=data["phuong_thuc_tt"],
         ngay_dat=bay_gio,
-        han_giu_cho=han_giu_cho(data["phuong_thuc_tt"], bay_gio),
+        han_giu_cho=han_giu,
         ghi_chu=data.get("ghi_chu") or None,
     )
     HanhKhach.objects.bulk_create(
@@ -213,9 +232,14 @@ def tinh_tien_giam(ma, tong_tien, tai_khoan=None, ma_giam_gia=None):
     if (coupon.so_luot_toi_da is not None
             and coupon.so_luot_da_dung >= coupon.so_luot_toi_da):
         raise ValidationError({"ma_giam_gia": "Mã giảm giá đã hết lượt sử dụng."})
-    if tai_khoan and DonDatTour.objects.filter(
-        tai_khoan=tai_khoan, ma_giam_gia=coupon
-    ).exclude(trang_thai=DonDatTour.TrangThai.DA_HUY).exists():
+    da_dung = DonDatTour.objects.filter(
+        tai_khoan=tai_khoan,
+        ma_giam_gia=coupon,
+    ).filter(
+        ~Q(trang_thai=DonDatTour.TrangThai.DA_HUY)
+        | Q(thanh_toan__trang_thai=ThanhToan.TrangThai.THANH_CONG)
+    ).exists() if tai_khoan else False
+    if da_dung:
         raise ValidationError({"ma_giam_gia": "Bạn đã sử dụng mã giảm giá này."})
     if coupon.loai == MaGiamGia.Loai.PHAN_TRAM:
         discount = (tong_tien * coupon.gia_tri / 100).quantize(
@@ -225,7 +249,8 @@ def tinh_tien_giam(ma, tong_tien, tai_khoan=None, ma_giam_gia=None):
             discount = min(discount, coupon.giam_toi_da)
     else:
         discount = coupon.gia_tri
-    return min(discount, tong_tien)
+    muc_giam_toi_da = max(Decimal(0), tong_tien - DON_TOI_THIEU_SAU_GIAM)
+    return min(discount, muc_giam_toi_da)
 
 
 # ======================= HUỶ ĐƠN =======================
@@ -329,7 +354,17 @@ def huy_don_qua_han():
         trang_thai=DonDatTour.TrangThai.CHO_THANH_TOAN,
         han_giu_cho__lt=han_kiem_tra,
     ).values_list("pk", flat=True)
-    return sum(_tu_huy_don_het_han(ma_don, han_kiem_tra) for ma_don in het_han)
+    da_huy = sum(_tu_huy_don_het_han(ma_don, han_kiem_tra) for ma_don in het_han)
+    _tu_dong_hoan_thanh_don_da_di()
+    return da_huy
+
+
+def _tu_dong_hoan_thanh_don_da_di(hom_nay=None):
+    hom_nay = hom_nay or ngay_hom_nay_viet_nam()
+    return DonDatTour.objects.filter(
+        trang_thai=DonDatTour.TrangThai.DA_XAC_NHAN,
+        lich_khoi_hanh__ngay_ket_thuc__lt=hom_nay,
+    ).update(trang_thai=DonDatTour.TrangThai.HOAN_THANH)
 
 
 # ---------------------------------------------------------------------------
@@ -340,12 +375,14 @@ def huy_don_qua_han():
 def xac_nhan_thanh_toan(ma_don, ma_giao_dich=None):
     """Admin xác nhận ĐÃ THU TIỀN (chuyển khoản / tại văn phòng; VNPay thì hệ thống tự làm).
     Ghi 1 dòng thanh_toan THANH_CONG và chuyển đơn sang DA_XAC_NHAN."""
-    don = DonDatTour.objects.select_for_update().get(pk=ma_don)
+    don = DonDatTour.objects.select_for_update().select_related("lich_khoi_hanh").get(pk=ma_don)
     if don.trang_thai != DonDatTour.TrangThai.CHO_THANH_TOAN:
         raise ValidationError({"detail": (
             f"Đơn đang ở trạng thái '{don.get_trang_thai_display()}', "
             "không cần xác nhận thanh toán."
         )})
+    if don.lich_khoi_hanh.ngay_khoi_hanh <= ngay_hom_nay_viet_nam():
+        raise ValidationError({"detail": "Tour đã khởi hành, không thể xác nhận thanh toán."})
     ma_giao_dich = (ma_giao_dich or "").strip() or None
     if ma_giao_dich and ThanhToan.objects.filter(ma_giao_dich=ma_giao_dich).exists():
         raise ValidationError(
@@ -364,8 +401,10 @@ def xac_nhan_thanh_toan(ma_don, ma_giao_dich=None):
 @transaction.atomic
 def hoan_thanh_don(ma_don, hom_nay=None):
     """Admin đánh dấu tour đã đi xong: DA_XAC_NHAN -> HOAN_THANH (khách mới được đánh giá)."""
-    hom_nay = hom_nay or timezone.localdate()
+    hom_nay = hom_nay or ngay_hom_nay_viet_nam()
     don = DonDatTour.objects.select_for_update().select_related("lich_khoi_hanh").get(pk=ma_don)
+    if don.trang_thai == DonDatTour.TrangThai.HOAN_THANH:
+        return don
     if don.trang_thai != DonDatTour.TrangThai.DA_XAC_NHAN:
         raise ValidationError(
             {"detail": "Chỉ đơn 'Đã xác nhận' mới chuyển sang 'Hoàn thành' được."}
