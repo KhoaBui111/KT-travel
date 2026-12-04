@@ -1,5 +1,4 @@
 import django.db.models.deletion
-from django.conf import settings
 from django.db import migrations, models
 
 
@@ -17,7 +16,7 @@ class Migration(migrations.Migration):
                 ("ngay_tao", models.DateTimeField(auto_now_add=True)),
                 ("tai_khoan", models.ForeignKey(db_column="ma_tk",
                     on_delete=django.db.models.deletion.CASCADE, related_name="tour_yeu_thich",
-                    to=settings.AUTH_USER_MODEL)),
+                    to="accounts.taikhoan")),
                 ("tour", models.ForeignKey(db_column="ma_tour",
                     on_delete=django.db.models.deletion.CASCADE, related_name="yeu_thich_boi",
                     to="tours.tour")),

@@ -39,11 +39,14 @@ class Migration(migrations.Migration):
                                            name="mgg_gia_tri_duong"),
                     models.CheckConstraint(condition=(models.Q(("loai", "SO_TIEN"))
                         | models.Q(("gia_tri__lte", 100))), name="mgg_phan_tram_toi_da_100"),
-                    models.CheckConstraint(condition=(models.Q(("loai", "SO_TIEN"),
-                        ("giam_toi_da__isnull", True)) | models.Q(("loai", "PHAN_TRAM"),
-                        ("giam_toi_da__gt", 0)) | models.Q(("loai", "PHAN_TRAM"),
-                        ("giam_toi_da__isnull", True))),
-                        name="mgg_giam_toi_da_hop_le"),
+                    models.CheckConstraint(
+                        condition=(
+                            models.Q(loai="SO_TIEN", giam_toi_da__isnull=True)
+                            | models.Q(loai="PHAN_TRAM", giam_toi_da__gt=0)
+                            | models.Q(loai="PHAN_TRAM", giam_toi_da__isnull=True)
+                        ),
+                        name="mgg_giam_toi_da_hop_le",
+                    ),
                     models.CheckConstraint(condition=models.Q(("don_toi_thieu__gte", 0)),
                                            name="mgg_don_toi_thieu_khong_am"),
                     models.CheckConstraint(condition=models.Q(("ngay_ket_thuc__gte",
