@@ -17,8 +17,13 @@ from .models import LichKhoiHanh, LichTrinh, LuuTru, Tour, loai_ngay_cua
 class LuuTruListSerializer(serializers.ListSerializer):
     def validate(self, attrs):
         nights = [item["dem_thu"] for item in attrs]
-        if len(nights) != len(set(nights)):
-            raise serializers.ValidationError("dem_thu phải duy nhất trong mỗi chuyến.")
+        seen = set()
+        for night in nights:
+            if night in seen:
+                raise serializers.ValidationError(
+                    f"Mỗi đêm chỉ được nhập một khách sạn (trùng đêm thứ {night})."
+                )
+            seen.add(night)
         lkh = self.context.get("lich_khoi_hanh")
         max_nights = lkh.tour.so_ngay - 1 if lkh else None
         if max_nights is not None and any(night > max_nights for night in nights):
