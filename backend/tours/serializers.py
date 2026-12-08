@@ -11,7 +11,31 @@ from datetime import date, timedelta
 from django.db import IntegrityError, transaction
 from rest_framework import serializers
 
-from .models import LichKhoiHanh, LichTrinh, Tour, loai_ngay_cua
+from .models import LichKhoiHanh, LichTrinh, LuuTru, Tour, loai_ngay_cua
+
+
+class LuuTruListSerializer(serializers.ListSerializer):
+    def validate(self, attrs):
+        nights = [item["dem_thu"] for item in attrs]
+        if len(nights) != len(set(nights)):
+            raise serializers.ValidationError("dem_thu phải duy nhất trong mỗi chuyến.")
+        lkh = self.context.get("lich_khoi_hanh")
+        max_nights = lkh.tour.so_ngay - 1 if lkh else None
+        if max_nights is not None and any(night > max_nights for night in nights):
+            raise serializers.ValidationError(
+                {"dem_thu": f"Không được vượt quá {max_nights} đêm của tour."}
+            )
+        return attrs
+
+
+class LuuTruSerializer(serializers.ModelSerializer):
+    dem_thu = serializers.IntegerField(min_value=1)
+
+    class Meta:
+        model = LuuTru
+        fields = ["dem_thu", "ten_khach_san", "dia_chi", "so_dien_thoai", "ghi_chu"]
+        list_serializer_class = LuuTruListSerializer
+
 
 MAX_IMAGES = 10
 MAX_IMAGE_LENGTH = 3_000_000  # ~2 MB ảnh sau khi mã hoá base64

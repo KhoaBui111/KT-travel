@@ -135,6 +135,31 @@ class LichKhoiHanh(models.Model):
         return f"{self.tour} - {self.ngay_khoi_hanh}"
 
 
+class LuuTru(models.Model):
+    ma_luu_tru = models.AutoField(primary_key=True)
+    lich_khoi_hanh = models.ForeignKey(
+        LichKhoiHanh,
+        on_delete=models.CASCADE,
+        db_column="ma_lkh",
+        related_name="luu_tru",
+    )
+    dem_thu = models.SmallIntegerField()
+    ten_khach_san = models.CharField(max_length=150)
+    dia_chi = models.CharField(max_length=255)
+    so_dien_thoai = models.CharField(max_length=20, null=True, blank=True)
+    ghi_chu = models.CharField(max_length=255, null=True, blank=True)
+
+    class Meta:
+        db_table = "luu_tru"
+        ordering = ["dem_thu"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["lich_khoi_hanh", "dem_thu"], name="luu_tru_lkh_dem_uniq"
+            ),
+            models.CheckConstraint(condition=Q(dem_thu__gte=1), name="luu_tru_dem_positive"),
+        ]
+
+
 class LichTrinh(models.Model):
     """Lịch trình từng ngày của tour (bảng `lich_trinh` có sẵn trong thiết kế CSDL)."""
 

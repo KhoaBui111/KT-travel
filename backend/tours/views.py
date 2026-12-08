@@ -1,16 +1,50 @@
 from django.db import IntegrityError, transaction
 from django.db.models import Avg, BooleanField, Count, Exists, OuterRef, ProtectedError, Value
-from rest_framework import status, viewsets
+from rest_framework import generics, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
-from accounts.authentication import DaDangNhap, LaQuanTriHoacChiDoc, TokenTaiKhoan
+from accounts.authentication import (
+    DaDangNhap,
+    LaQuanTri,
+    LaQuanTriHoacChiDoc,
+    TokenTaiKhoan,
+)
 from bookings.models import DanhGia
 from bookings.serializers import DanhGiaCongKhaiSerializer
 from bookings.services import huy_don_qua_han
 
-from .models import Tour, TourYeuThich
-from .serializers import TourListSerializer, TourSerializer
+from .models import LichKhoiHanh, LuuTru, Tour, TourYeuThich
+from .serializers import LuuTruSerializer, TourListSerializer, TourSerializer
+
+
+class LuuTruChuyenDiView(APIView):
+    authentication_classes = [TokenTaiKhoan]
+    permission_classes = [DaDangNhap, LaQuanTri]
+
+    def get(self, request, ma_lkh):
+        lkh = generics.get_object_or_404(LichKhoiHanh, pk=ma_lkh)
+        rows = lkh.luu_tru.all()
+        return Response(LuuTruSerializer(rows, many=True).data)
+
+    def put(self, request, ma_lkh):
+        lkh = generics.get_object_or_404(
+            LichKhoiHanh.objects.select_related("tour"), pk=ma_lkh
+        )
+        serializer = LuuTruSerializer(
+            data=request.data,
+            many=True,
+            context={"lich_khoi_hanh": lkh},
+        )
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            LuuTru.objects.filter(lich_khoi_hanh=lkh).delete()
+            LuuTru.objects.bulk_create([
+                LuuTru(lich_khoi_hanh=lkh, **item)
+                for item in serializer.validated_data
+            ])
+        return Response(LuuTruSerializer(lkh.luu_tru.all(), many=True).data)
 
 
 class TourViewSet(viewsets.ModelViewSet):

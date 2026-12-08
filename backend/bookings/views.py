@@ -204,7 +204,11 @@ class DonCuaToiMixin:
         services.huy_don_qua_han()  # cập nhật trạng thái đơn quá hạn giữ chỗ
         qs = DonDatTour.objects.select_related(
             "lich_khoi_hanh__tour", "tai_khoan", "danh_gia", "ma_giam_gia"
-        ).prefetch_related("hanh_khach__nhom", "thanh_toan")
+        ).prefetch_related(
+            "hanh_khach__nhom",
+            "thanh_toan",
+            "lich_khoi_hanh__luu_tru",
+        )
         if self.request.user.vai_tro == "QUAN_TRI":
             return qs  # quản trị viên xem được mọi đơn
         return qs.filter(tai_khoan=self.request.user)
