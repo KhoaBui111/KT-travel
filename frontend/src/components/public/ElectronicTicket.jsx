@@ -44,6 +44,9 @@ const ElectronicTicket = ({ booking }) => {
   const hanhKhach = Array.isArray(booking.hanh_khach) ? booking.hanh_khach : [];
   const lichTrinh = chuanHoaLichTrinh(booking.lich_trinh);
   const canMangTheo = tachDong(booking.can_mang_theo);
+  const luuTru = Array.isArray(booking.luu_tru)
+    ? [...booking.luu_tru].sort((a, b) => (a.dem_thu ?? 0) - (b.dem_thu ?? 0))
+    : [];
   const hoanTien = booking.hoan_tien;
   const daHuy = booking.trang_thai === 'DA_HUY';
 
@@ -174,6 +177,66 @@ const ElectronicTicket = ({ booking }) => {
           )}
         </section>
       )}
+
+      {/* Khách sạn & nhận phòng */}
+      <section className="eticket-section">
+        <h2 className="eticket-section-title">🏨 Khách sạn &amp; nhận phòng</h2>
+        {luuTru.length === 0 ? (
+          <p className="eticket-hotel-empty">
+            Khách sạn sẽ được cập nhật khi đợt khởi hành được xác nhận.
+          </p>
+        ) : (
+          <>
+            <div className="eticket-hotel-list">
+              {luuTru.map((hotel, idx) => {
+                const mapQuery = encodeURIComponent(
+                  `${hotel.ten_khach_san || ''}, ${hotel.dia_chi || ''}`
+                );
+                const mapUrl = `https://www.google.com/maps/search/?api=1&query=${mapQuery}`;
+                const telHref = hotel.so_dien_thoai
+                  ? `tel:${String(hotel.so_dien_thoai).replace(/\s+/g, '')}`
+                  : null;
+                return (
+                  <div key={`${hotel.dem_thu ?? idx}-${idx}`} className="eticket-hotel-item">
+                    <div className="eticket-hotel-main">
+                      <span>
+                        <strong>
+                          Đêm {hotel.dem_thu}
+                          {hotel.ngay ? ` (${formatNgay(hotel.ngay)})` : ''}:
+                        </strong>{' '}
+                        {hotel.ten_khach_san} — {hotel.dia_chi}
+                      </span>
+                      <a
+                        href={mapUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="eticket-map-link"
+                      >
+                        <FiMapPin size={13} /> Xem bản đồ
+                      </a>
+                    </div>
+                    {(hotel.so_dien_thoai || hotel.ghi_chu) && (
+                      <div className="eticket-hotel-meta">
+                        {hotel.so_dien_thoai && (
+                          <a href={telHref} className="eticket-tel-link">
+                            <FiPhone size={13} /> {hotel.so_dien_thoai}
+                          </a>
+                        )}
+                        {hotel.ghi_chu && (
+                          <span className="eticket-hotel-note">Ghi chú: {hotel.ghi_chu}</span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <p className="eticket-hotel-footer">
+              Nhận phòng sau 14:00, trả phòng trước 12:00. HDV làm thủ tục nhận phòng cho cả đoàn.
+            </p>
+          </>
+        )}
+      </section>
 
       {/* Khối hoàn tiền (đơn đã huỷ) */}
       {daHuy && (

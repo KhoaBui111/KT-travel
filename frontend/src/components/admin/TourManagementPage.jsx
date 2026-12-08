@@ -7,6 +7,7 @@ import { FiSearch, FiEdit, FiEye, FiPlus, FiTrash2, FiPause, FiPlay, FiUsers, Fi
 import { notify, confirmDialog } from '../common/feedback';
 import { formatNgay } from '../../utils/tripFormatters';
 import DepartureStaffPanel from './DepartureStaffPanel';
+import DepartureHotelsPanel from './DepartureHotelsPanel';
 import './TourManagementPage.css';
 
 /**
@@ -162,7 +163,7 @@ const TourManagementPage = () => {
                       onClick={() => setStaffModalTour(tour)}
                     >
                       <FiUsers size={14} />
-                      Phân công
+                      Phân công &amp; KS
                     </button>
                     <Link to={`/tour/${tour.id}`} className="btn-detail">
                       <FiEye size={14} />
@@ -208,7 +209,7 @@ const TourManagementPage = () => {
             <div
               style={{
                 width: '100%',
-                maxWidth: 680,
+                maxWidth: 780,
                 maxHeight: '85vh',
                 overflowY: 'auto',
                 background: '#fff',
@@ -222,7 +223,7 @@ const TourManagementPage = () => {
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, gap: 12 }}>
                 <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>
-                  Phân công nhân viên — {staffModalTour.name}
+                  Phân công &amp; Khách sạn — {staffModalTour.name}
                 </h2>
                 <button
                   type="button"
@@ -248,6 +249,7 @@ const TourManagementPage = () => {
                         </span>
                       </div>
                       <DepartureStaffPanel maLkh={dep.id} />
+                      <DepartureHotelsPanel maLkh={dep.id} />
                     </div>
                   ))}
                 </div>
