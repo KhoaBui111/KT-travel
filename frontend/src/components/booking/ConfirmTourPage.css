@@ -106,6 +106,9 @@
   font-size: 17px;
 }
 
+.cancellation-badge.expired { color: #6b7280; background: #f3f4f6; }
+.policy-row-past { color: #8a8a8a; background: #f3f4f4; }
+
 /* Buttons */
 .confirm-buttons {
   display: flex;

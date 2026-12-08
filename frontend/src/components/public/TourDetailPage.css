@@ -12,6 +12,8 @@
 .cancellation-policy table { width: 100%; border-collapse: collapse; }
 .cancellation-policy th, .cancellation-policy td { padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: left; }
 .cancellation-badge { font-weight: 700; color: #18794e; }
+.cancellation-badge.expired { color: #6b7280; background: #f3f4f6; }
+.policy-row-past { color: #8a8a8a; background: #f3f4f4; }
 
 /* --- Breadcrumb --- */
 .breadcrumb {

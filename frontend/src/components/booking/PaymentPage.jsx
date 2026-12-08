@@ -113,15 +113,15 @@ const PaymentPage = () => {
 
         {/* Nội dung thanh toán */}
         <div className="payment-content">
-          <p style={{ marginTop: 0 }}>
+          <div className="payment-price-summary">
             {bookingState.quote.so_tien_giam > 0 && <>
-              Tạm tính: {formatCurrency(bookingState.quote.tong_tien)} · Giảm:
-              {' '}{formatCurrency(bookingState.quote.so_tien_giam)} ·{' '}
+              <p>Tạm tính: {formatCurrency(bookingState.quote.tong_tien)}</p>
+              <p>Giảm: -{formatCurrency(bookingState.quote.so_tien_giam)}</p>
             </>}
-            Tổng tiền: <strong>{formatCurrency(
+            <p className="payment-total">Tổng tiền: <strong>{formatCurrency(
               bookingState.quote.tong_tien_sau_giam ?? bookingState.quote.tong_tien
-            )}</strong>
-          </p>
+            )}</strong></p>
+          </div>
 
           {METHODS.map((m) => (
             <div

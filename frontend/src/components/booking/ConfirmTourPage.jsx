@@ -137,16 +137,22 @@ const ConfirmTourPage = () => {
                 </span>
               </div>
             ))}
+            {!!quote.so_tien_giam && <>
+              <div className="confirm-info-row">
+                <span className="confirm-info-label">Tạm tính</span>
+                <span className="confirm-info-value">{formatCurrency(quote.tong_tien)}</span>
+              </div>
+              <div className="confirm-info-row">
+                <span className="confirm-info-label">Giảm</span>
+                <span className="confirm-info-value">-{formatCurrency(quote.so_tien_giam)}</span>
+              </div>
+            </>}
             <div className="confirm-info-row highlight">
               <span className="confirm-info-label">Tổng tiền</span>
               <span className="confirm-info-value price">{formatCurrency(
                 quote.tong_tien_sau_giam ?? quote.tong_tien
               )}</span>
             </div>
-            {!!quote.so_tien_giam && <div className="confirm-info-row">
-              <span className="confirm-info-label">Giảm</span>
-              <span className="confirm-info-value">-{formatCurrency(quote.so_tien_giam)}</span>
-            </div>}
           </div>
 
           <form className="coupon-apply-form" onSubmit={applyCoupon}>
