@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { FiPlus, FiX, FiUsers, FiClock, FiMapPin } from 'react-icons/fi';
+import { FiPlus, FiX, FiUsers, FiClock, FiMapPin, FiHome } from 'react-icons/fi';
 import { formatDate } from '../../services/tourService';
 import { formatGio } from '../../utils/tripFormatters';
 import DepartureStaffPanel from './DepartureStaffPanel';
+import DepartureHotelsPanel from './DepartureHotelsPanel';
 
 /**
  * DepartureListEditor - Quản lý danh sách ngày khởi hành trong AddTourPage:
@@ -19,7 +20,13 @@ const DepartureListEditor = ({
   onDeparturesChange,
   staffList,
 }) => {
-  const [expandedStaffId, setExpandedStaffId] = useState(null);
+  const [expandedPanel, setExpandedPanel] = useState(null); // { id, tab: 'staff' | 'hotels' }
+
+  const togglePanel = (depId, tab) => {
+    setExpandedPanel((prev) =>
+      prev && prev.id === depId && prev.tab === tab ? null : { id: depId, tab }
+    );
+  };
 
   const handleAddDate = () => {
     if (!newDate) return;
@@ -84,7 +91,10 @@ const DepartureListEditor = ({
       {departures.length > 0 ? (
         <div className="departure-cards">
           {departures.map((dep) => {
-            const isStaffOpen = dep.id && expandedStaffId === dep.id;
+            const isStaffOpen =
+              dep.id && expandedPanel?.id === dep.id && expandedPanel?.tab === 'staff';
+            const isHotelsOpen =
+              dep.id && expandedPanel?.id === dep.id && expandedPanel?.tab === 'hotels';
             return (
               <div key={dep.date} className="departure-card">
                 <div className="departure-card-head">
@@ -99,16 +109,24 @@ const DepartureListEditor = ({
 
                   <div className="departure-card-actions">
                     {dep.id && (
-                      <button
-                        type="button"
-                        className={`btn-dep-staff ${isStaffOpen ? 'active' : ''}`}
-                        onClick={() =>
-                          setExpandedStaffId(isStaffOpen ? null : dep.id)
-                        }
-                      >
-                        <FiUsers size={14} />
-                        {isStaffOpen ? 'Ẩn phân công' : 'Phân công nhân viên'}
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          className={`btn-dep-staff ${isStaffOpen ? 'active' : ''}`}
+                          onClick={() => togglePanel(dep.id, 'staff')}
+                        >
+                          <FiUsers size={14} />
+                          {isStaffOpen ? 'Ẩn phân công' : 'Phân công nhân viên'}
+                        </button>
+                        <button
+                          type="button"
+                          className={`btn-dep-staff ${isHotelsOpen ? 'active' : ''}`}
+                          onClick={() => togglePanel(dep.id, 'hotels')}
+                        >
+                          <FiHome size={14} />
+                          {isHotelsOpen ? 'Ẩn khách sạn' : 'Khách sạn'}
+                        </button>
+                      </>
                     )}
                     <button
                       type="button"
@@ -154,6 +172,7 @@ const DepartureListEditor = ({
                 {isStaffOpen && (
                   <DepartureStaffPanel maLkh={dep.id} staffList={staffList} />
                 )}
+                {isHotelsOpen && <DepartureHotelsPanel maLkh={dep.id} />}
               </div>
             );
           })}
