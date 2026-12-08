@@ -78,8 +78,11 @@ class PasswordResetView(APIView):
             try:
                 token = tao_token_dat_lai(tai_khoan)
                 gui_email_dat_lai(tai_khoan, token)
-            except Exception:
-                logger.exception("Không gửi được email đặt lại mật khẩu.")
+            except Exception as error:
+                logger.error(
+                    "Password reset email failed (%s).",
+                    type(error).__name__,
+                )
         return Response({"detail": self.detail}, status=status.HTTP_200_OK)
 
 
