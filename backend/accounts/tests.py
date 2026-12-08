@@ -28,6 +28,8 @@ class EmailSettingsTests(SimpleTestCase):
         self.assertEqual(config["DEFAULT_FROM_EMAIL"], "KT Travel <verified@example.test>")
         self.assertEqual(config["ANYMAIL"]["BREVO_API_KEY"], "configured")
         self.assertEqual(config["ANYMAIL"]["REQUESTS_TIMEOUT"], 10)
+        self.assertNotIn("EMAIL_HOST_USER", config)
+        self.assertNotIn("EMAIL_HOST_PASSWORD", config)
 
     def test_default_from_email_overrides_provider_sender(self):
         config = build_email_settings({
@@ -52,7 +54,10 @@ class EmailSettingsTests(SimpleTestCase):
         self.assertEqual(config["EMAIL_HOST"], "smtp.gmail.com")
         self.assertEqual(config["EMAIL_PORT"], 587)
         self.assertTrue(config["EMAIL_USE_TLS"])
+        self.assertEqual(config["EMAIL_HOST_USER"], "gmail@example.test")
+        self.assertEqual(config["EMAIL_HOST_PASSWORD"], "configured")
         self.assertEqual(config["DEFAULT_FROM_EMAIL"], "KT Travel <gmail@example.test>")
+        self.assertNotIn("ANYMAIL", config)
 
     def test_console_backend_is_used_without_provider_credentials(self):
         config = build_email_settings({})
@@ -61,6 +66,8 @@ class EmailSettingsTests(SimpleTestCase):
             config["EMAIL_BACKEND"],
             "django.core.mail.backends.console.EmailBackend",
         )
+        self.assertNotIn("EMAIL_HOST_USER", config)
+        self.assertNotIn("EMAIL_HOST_PASSWORD", config)
         self.assertEqual(config["DEFAULT_FROM_EMAIL"], "KT Travel <noreply@localhost>")
 
 

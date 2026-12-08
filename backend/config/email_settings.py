@@ -24,6 +24,8 @@ def build_email_settings(env):
             "EMAIL_HOST": "smtp.gmail.com",
             "EMAIL_PORT": 587,
             "EMAIL_USE_TLS": True,
+            "EMAIL_HOST_USER": gmail_user,
+            "EMAIL_HOST_PASSWORD": gmail_password,
         }
     else:
         selected = {"EMAIL_BACKEND": "django.core.mail.backends.console.EmailBackend"}

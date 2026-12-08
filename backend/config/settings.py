@@ -180,7 +180,13 @@ EMAIL_TIMEOUT = 10
 if "ANYMAIL" in _EMAIL_SETTINGS:
     INSTALLED_APPS.append("anymail")
     ANYMAIL = _EMAIL_SETTINGS["ANYMAIL"]
-for _name in ("EMAIL_HOST", "EMAIL_PORT", "EMAIL_USE_TLS"):
+for _name in (
+    "EMAIL_HOST",
+    "EMAIL_PORT",
+    "EMAIL_USE_TLS",
+    "EMAIL_HOST_USER",
+    "EMAIL_HOST_PASSWORD",
+):
     if _name in _EMAIL_SETTINGS:
         globals()[_name] = _EMAIL_SETTINGS[_name]
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "https://kt-travel.vercel.app")
