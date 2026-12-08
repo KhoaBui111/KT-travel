@@ -282,8 +282,9 @@ class PasswordResetAPITest(APITestCase):
         send_email.assert_called_once()
 
     @override_settings(ANYMAIL={"BREVO_API_KEY": "test-api-key"})
+    @patch("accounts.views.tao_token_dat_lai", return_value="reset-secret-token")
     @patch("accounts.views.gui_email_dat_lai")
-    def test_provider_failure_logs_status_without_secrets(self, send_email):
+    def test_provider_failure_logs_status_without_secrets(self, send_email, create_token):
         token = "reset-secret-token"
         response_body = (
             "Denied key=test-api-key token=reset-secret-token "
@@ -303,6 +304,7 @@ class PasswordResetAPITest(APITestCase):
         self.assertNotIn(token, logs.output[0])
         self.assertNotIn("https://", logs.output[0])
         send_email.assert_called_once()
+        create_token.assert_called_once_with(self.tk)
 
     def test_token_doi_mat_khau_mot_lan_va_vo_hieu_hoa_token_dang_nhap_cu(self):
         self.yeu_cau(self.tk.email)

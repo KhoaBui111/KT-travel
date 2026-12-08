@@ -6,7 +6,6 @@ import re
 from anymail.exceptions import AnymailError
 from django.conf import settings
 
-
 _URL_PATTERN = re.compile(r"https?://\S+", re.IGNORECASE)
 
 
