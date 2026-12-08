@@ -7,6 +7,8 @@ from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 
+from accounts.email_logging import log_email_failure
+
 logger = logging.getLogger(__name__)
 
 
@@ -17,8 +19,13 @@ def dinh_dang_tien(so_tien):
 def _gui_email(thu, su_kien, don_id):
     try:
         thu.send(fail_silently=False)
-    except Exception:
-        logger.exception("Booking email send failed: event=%s order_id=%s", su_kien, don_id)
+    except Exception as error:
+        log_email_failure(
+            logger,
+            "Booking email send failed",
+            error,
+            context=f": event={su_kien} order_id={don_id}",
+        )
 
 
 def _chuan_bi_email(don, su_kien, tieu_de, context=None):

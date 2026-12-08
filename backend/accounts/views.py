@@ -12,6 +12,7 @@ from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
 from .authentication import DaDangNhap, LaQuanTri, TokenTaiKhoan
+from .email_logging import log_email_failure
 from .models import TaiKhoan
 from .password_reset import doc_token_dat_lai, gui_email_dat_lai, tao_token_dat_lai
 from .serializers import (
@@ -75,13 +76,16 @@ class PasswordResetView(APIView):
             trang_thai=TaiKhoan.TrangThai.HOAT_DONG,
         ).first()
         if tai_khoan:
+            token = None
             try:
                 token = tao_token_dat_lai(tai_khoan)
                 gui_email_dat_lai(tai_khoan, token)
             except Exception as error:
-                logger.error(
-                    "Password reset email failed (%s).",
-                    type(error).__name__,
+                log_email_failure(
+                    logger,
+                    "Password reset email failed",
+                    error,
+                    sensitive_values=(token,) if token else (),
                 )
         return Response({"detail": self.detail}, status=status.HTTP_200_OK)
 
