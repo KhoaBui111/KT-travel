@@ -191,6 +191,10 @@ Khai báo trong file `.env` (file này **không** đưa lên GitHub, xem `.gitig
 | `DJANGO_ALLOWED_HOSTS` | | `127.0.0.1,localhost` | Các tên miền được phép truy cập, cách nhau bằng dấu phẩy |
 | `CORS_ALLOWED_ORIGINS` | | `http://localhost:3000,https://kt-travel.vercel.app` | Các địa chỉ Frontend được gọi API từ trình duyệt |
 | `DATABASE_URL` | chỉ trên host | *(Render cấp)* | Có biến này → dùng PostgreSQL; không có → dùng SQLite. **Không** đặt ở máy |
+| `BREVO_API_KEY` | Required for Brevo | Render secret | Enables HTTPS email delivery through Brevo; takes priority over Gmail SMTP. |
+| `BREVO_SENDER_EMAIL` | Required with Brevo | Verified sender address | Sender address verified in Brevo. |
+| `DEFAULT_FROM_EMAIL` | Optional | Sender display address | Overrides the selected provider's default sender. |
+| `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` | Optional | Gmail credentials | Existing Gmail SMTP fallback when `BREVO_API_KEY` is absent. |
 
 > Trên Render, các biến được đặt trong mục **Environment** của service; `RENDER_EXTERNAL_HOSTNAME` do Render tự cấp và được tự thêm vào `ALLOWED_HOSTS`.
 

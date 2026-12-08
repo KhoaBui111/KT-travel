@@ -4,13 +4,71 @@ from urllib.parse import parse_qs, unquote, urlparse
 from django.contrib.auth.hashers import make_password
 from django.core import mail, signing
 from django.core.cache import cache
-from django.test import override_settings
+from django.test import SimpleTestCase, override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
+
+from config.email_settings import build_email_settings
 
 from .models import TaiKhoan
 from .password_reset import TOKEN_DAT_LAI_SALT, tao_token_dat_lai
 from .token import dau_van_tay_mat_khau, tao_token
+
+
+class EmailSettingsTests(SimpleTestCase):
+    def test_brevo_takes_priority_and_uses_verified_sender(self):
+        config = build_email_settings({
+            "BREVO_API_KEY": "configured",
+            "BREVO_SENDER_EMAIL": "verified@example.test",
+            "EMAIL_HOST_USER": "fallback@example.test",
+            "EMAIL_HOST_PASSWORD": "configured",
+        })
+
+        self.assertEqual(config["EMAIL_BACKEND"], "anymail.backends.brevo.EmailBackend")
+        self.assertEqual(config["DEFAULT_FROM_EMAIL"], "KT Travel <verified@example.test>")
+        self.assertEqual(config["ANYMAIL"]["BREVO_API_KEY"], "configured")
+        self.assertEqual(config["ANYMAIL"]["REQUESTS_TIMEOUT"], 10)
+        self.assertNotIn("EMAIL_HOST_USER", config)
+        self.assertNotIn("EMAIL_HOST_PASSWORD", config)
+
+    def test_default_from_email_overrides_provider_sender(self):
+        config = build_email_settings({
+            "BREVO_API_KEY": "configured",
+            "BREVO_SENDER_EMAIL": "verified@example.test",
+            "DEFAULT_FROM_EMAIL": "Travel <override@example.test>",
+        })
+
+        self.assertEqual(config["DEFAULT_FROM_EMAIL"], "Travel <override@example.test>")
+
+    def test_brevo_requires_a_configured_sender(self):
+        with self.assertRaises(ValueError):
+            build_email_settings({"BREVO_API_KEY": "configured"})
+
+    def test_gmail_smtp_is_used_when_brevo_is_not_configured(self):
+        config = build_email_settings({
+            "EMAIL_HOST_USER": "gmail@example.test",
+            "EMAIL_HOST_PASSWORD": "configured",
+        })
+
+        self.assertEqual(config["EMAIL_BACKEND"], "django.core.mail.backends.smtp.EmailBackend")
+        self.assertEqual(config["EMAIL_HOST"], "smtp.gmail.com")
+        self.assertEqual(config["EMAIL_PORT"], 587)
+        self.assertTrue(config["EMAIL_USE_TLS"])
+        self.assertEqual(config["EMAIL_HOST_USER"], "gmail@example.test")
+        self.assertEqual(config["EMAIL_HOST_PASSWORD"], "configured")
+        self.assertEqual(config["DEFAULT_FROM_EMAIL"], "KT Travel <gmail@example.test>")
+        self.assertNotIn("ANYMAIL", config)
+
+    def test_console_backend_is_used_without_provider_credentials(self):
+        config = build_email_settings({})
+
+        self.assertEqual(
+            config["EMAIL_BACKEND"],
+            "django.core.mail.backends.console.EmailBackend",
+        )
+        self.assertNotIn("EMAIL_HOST_USER", config)
+        self.assertNotIn("EMAIL_HOST_PASSWORD", config)
+        self.assertEqual(config["DEFAULT_FROM_EMAIL"], "KT Travel <noreply@localhost>")
 
 
 class DangKyAPITest(APITestCase):
@@ -203,6 +261,16 @@ class PasswordResetAPITest(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data, {"detail": self.thong_bao})
         self.assertEqual(mail.outbox, [])
+
+    @patch("accounts.views.gui_email_dat_lai", side_effect=RuntimeError("transport failed"))
+    def test_email_failure_log_contains_exception_type_only(self, send_email):
+        with self.assertLogs("accounts.views", level="ERROR") as logs:
+            response = self.yeu_cau(self.tk.email)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("RuntimeError", logs.output[0])
+        self.assertNotIn("transport failed", logs.output[0])
+        send_email.assert_called_once()
 
     def test_token_doi_mat_khau_mot_lan_va_vo_hieu_hoa_token_dang_nhap_cu(self):
         self.yeu_cau(self.tk.email)

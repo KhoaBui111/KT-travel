@@ -1,6 +1,7 @@
 asgiref==3.13.0
 dj-database-url==3.1.2
 Django==5.2.19
+django-anymail==15.3
 django-cors-headers==4.9.0
 djangorestframework==3.18.3
 google-auth==2.63.1

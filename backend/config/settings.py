@@ -16,6 +16,8 @@ from pathlib import Path
 import dj_database_url
 from dotenv import load_dotenv
 
+from .email_settings import build_email_settings
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -171,20 +173,22 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 25 * 1024 * 1024  # 25 MB
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "").strip()
-EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "").strip()
+_EMAIL_SETTINGS = build_email_settings(os.environ)
+EMAIL_BACKEND = _EMAIL_SETTINGS["EMAIL_BACKEND"]
+DEFAULT_FROM_EMAIL = _EMAIL_SETTINGS["DEFAULT_FROM_EMAIL"]
 EMAIL_TIMEOUT = 10
-if EMAIL_HOST_USER and EMAIL_HOST_PASSWORD:
-    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-    EMAIL_HOST = "smtp.gmail.com"
-    EMAIL_PORT = 587
-    EMAIL_USE_TLS = True
-else:
-    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-
-DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL") or (
-    f"KT Travel <{EMAIL_HOST_USER}>" if EMAIL_HOST_USER else "KT Travel <noreply@localhost>"
-)
+if "ANYMAIL" in _EMAIL_SETTINGS:
+    INSTALLED_APPS.append("anymail")
+    ANYMAIL = _EMAIL_SETTINGS["ANYMAIL"]
+for _name in (
+    "EMAIL_HOST",
+    "EMAIL_PORT",
+    "EMAIL_USE_TLS",
+    "EMAIL_HOST_USER",
+    "EMAIL_HOST_PASSWORD",
+):
+    if _name in _EMAIL_SETTINGS:
+        globals()[_name] = _EMAIL_SETTINGS[_name]
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "https://kt-travel.vercel.app")
 
 REST_FRAMEWORK = {
