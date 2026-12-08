@@ -181,6 +181,63 @@
   color: #fff;
 }
 
+.btn-staff,
+.btn-toggle-sale,
+.btn-delete-tour {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 14px;
+  color: #fff;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: 'Nunito', sans-serif;
+  cursor: pointer;
+  transition: background-color 0.2s, border-color 0.2s;
+  white-space: nowrap;
+}
+
+.btn-staff {
+  background-color: #0284c7;
+  border: 1.5px solid #0284c7;
+}
+
+.btn-staff:hover {
+  background-color: #0369a1;
+  border-color: #0369a1;
+}
+
+.btn-toggle-sale {
+  background-color: #6c757d;
+  border: 1.5px solid #6c757d;
+}
+
+.btn-toggle-sale:hover {
+  background-color: #565e64;
+  border-color: #565e64;
+}
+
+.btn-toggle-sale.is-paused {
+  background-color: #198754;
+  border-color: #198754;
+}
+
+.btn-toggle-sale.is-paused:hover {
+  background-color: #146c43;
+  border-color: #146c43;
+}
+
+.btn-delete-tour {
+  background-color: #dc3545;
+  border: 1.5px solid #dc3545;
+}
+
+.btn-delete-tour:hover {
+  background-color: #bb2d3b;
+  border-color: #bb2d3b;
+}
+
 .btn-detail {
   display: inline-flex;
   align-items: center;
@@ -230,6 +287,9 @@
   }
 
   .btn-edit,
+  .btn-staff,
+  .btn-toggle-sale,
+  .btn-delete-tour,
   .btn-detail {
     font-size: 12px;
     padding: 5px 10px;

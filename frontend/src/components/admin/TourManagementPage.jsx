@@ -3,11 +3,9 @@ import Sidebar from '../common/Sidebar';
 import { formatCurrency } from '../../data/mockData';
 import { getAllToursAdmin, deleteTour, setTourStatus, errorMessages, laTrongNuoc } from '../../services/tourService';
 import { Link, useNavigate } from 'react-router-dom';
-import { FiSearch, FiEdit, FiEye, FiPlus, FiTrash2, FiPause, FiPlay, FiUsers, FiX } from 'react-icons/fi';
+import { FiSearch, FiEdit, FiEye, FiPlus, FiTrash2, FiPause, FiPlay, FiUsers } from 'react-icons/fi';
 import { notify, confirmDialog } from '../common/feedback';
-import { formatNgay } from '../../utils/tripFormatters';
-import DepartureStaffPanel from './DepartureStaffPanel';
-import DepartureHotelsPanel from './DepartureHotelsPanel';
+import TourDepartureModal from './TourDepartureModal';
 import './TourManagementPage.css';
 
 /**
@@ -158,8 +156,7 @@ const TourManagementPage = () => {
                       Sửa
                     </button>
                     <button
-                      className="btn-edit"
-                      style={{ background: '#0ea5e9' }}
+                      className="btn-staff"
                       onClick={() => setStaffModalTour(tour)}
                     >
                       <FiUsers size={14} />
@@ -170,16 +167,14 @@ const TourManagementPage = () => {
                       Chi tiết
                     </Link>
                     <button
-                      className="btn-edit"
-                      style={{ background: tour.status === 'NGUNG_BAN' ? '#198754' : '#6c757d' }}
+                      className={`btn-toggle-sale ${tour.status === 'NGUNG_BAN' ? 'is-paused' : ''}`}
                       onClick={() => handleToggleStatus(tour)}
                     >
                       {tour.status === 'NGUNG_BAN' ? <FiPlay size={14} /> : <FiPause size={14} />}
                       {tour.status === 'NGUNG_BAN' ? 'Mở bán' : 'Ngừng bán'}
                     </button>
                     <button
-                      className="btn-edit"
-                      style={{ background: '#dc3545' }}
+                      className="btn-delete-tour"
                       onClick={() => handleDelete(tour)}
                     >
                       <FiTrash2 size={14} />
@@ -192,71 +187,18 @@ const TourManagementPage = () => {
           </table>
         </div>
 
-        {staffModalTour && (
-          <div
-            style={{
-              position: 'fixed',
-              inset: 0,
-              background: 'rgba(15, 23, 42, 0.5)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: 16,
-              zIndex: 1200,
-            }}
-            onMouseDown={() => setStaffModalTour(null)}
-          >
-            <div
-              style={{
-                width: '100%',
-                maxWidth: 780,
-                maxHeight: '85vh',
-                overflowY: 'auto',
-                background: '#fff',
-                borderRadius: 14,
-                padding: 24,
-                boxShadow: '0 18px 40px rgba(0,0,0,0.2)',
-              }}
-              role="dialog"
-              aria-modal="true"
-              onMouseDown={(e) => e.stopPropagation()}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, gap: 12 }}>
-                <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>
-                  Phân công &amp; Khách sạn — {staffModalTour.name}
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setStaffModalTour(null)}
-                  style={{ width: 32, height: 32, borderRadius: 8, background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                >
-                  <FiX size={18} />
-                </button>
-              </div>
-
-              {!staffModalTour.departures || staffModalTour.departures.length === 0 ? (
-                <p style={{ color: '#64748b' }}>
-                  Tour này chưa có lịch khởi hành nào. Hãy bấm &quot;Sửa&quot; để thêm ngày khởi hành trước.
-                </p>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                  {staffModalTour.departures.map((dep) => (
-                    <div key={dep.id} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 14 }}>
-                      <div style={{ fontWeight: 700, marginBottom: 6 }}>
-                        Ngày khởi hành: {formatNgay(dep.date)}
-                        <span style={{ color: '#64748b', fontWeight: 600, marginLeft: 8, fontSize: 13 }}>
-                          ({dep.seats_booked ?? 0}/{dep.seats_total ?? 0} chỗ)
-                        </span>
-                      </div>
-                      <DepartureStaffPanel maLkh={dep.id} />
-                      <DepartureHotelsPanel maLkh={dep.id} />
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
+        <TourDepartureModal
+          tour={staffModalTour}
+          onClose={() => setStaffModalTour(null)}
+          onTourUpdated={(updated) => {
+            setTours((prev) =>
+              prev.map((t) => (t.id === updated.id ? { ...t, ...updated } : t))
+            );
+            setStaffModalTour((prev) =>
+              prev && prev.id === updated.id ? { ...prev, ...updated } : prev
+            );
+          }}
+        />
       </main>
     </div>
   );

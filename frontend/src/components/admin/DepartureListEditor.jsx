@@ -19,6 +19,7 @@ const DepartureListEditor = ({
   onSeatsChange,
   onDeparturesChange,
   staffList,
+  soDem = null,
 }) => {
   const [expandedPanel, setExpandedPanel] = useState(null); // { id, tab: 'staff' | 'hotels' }
 
@@ -172,7 +173,7 @@ const DepartureListEditor = ({
                 {isStaffOpen && (
                   <DepartureStaffPanel maLkh={dep.id} staffList={staffList} />
                 )}
-                {isHotelsOpen && <DepartureHotelsPanel maLkh={dep.id} />}
+                {isHotelsOpen && <DepartureHotelsPanel maLkh={dep.id} soDem={soDem} />}
               </div>
             );
           })}
