@@ -37,6 +37,9 @@
   border-radius: 0 0 12px 12px;
 }
 
+.payment-price-summary p { margin: 0 0 6px; }
+.payment-price-summary .payment-total { margin-bottom: 18px; color: #d32f2f; font-weight: 700; }
+
 /* Payment option card */
 .payment-option {
   display: flex;
