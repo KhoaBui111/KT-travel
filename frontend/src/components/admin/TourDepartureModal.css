@@ -1,0 +1,190 @@
+/* ============================================
+   TourDepartureModal - Modal điểm tập trung, nhân viên & khách sạn
+   ============================================ */
+
+.tour-dep-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 1200;
+}
+
+.tour-dep-modal {
+  width: 100%;
+  max-width: 780px;
+  max-height: 85vh;
+  overflow-y: auto;
+  background: #fff;
+  border-radius: 14px;
+  padding: 24px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.2);
+}
+
+.tour-dep-modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+  gap: 12px;
+}
+
+.tour-dep-modal-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--dark-navy);
+}
+
+.tour-dep-modal-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #f1f5f9;
+  color: #334155;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tour-dep-empty {
+  color: #64748b;
+}
+
+.tour-dep-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tour-dep-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 14px;
+}
+
+.tour-dep-card-title {
+  font-weight: 700;
+  margin-bottom: 8px;
+  color: var(--dark-navy);
+}
+
+.tour-dep-seats {
+  color: #64748b;
+  font-weight: 600;
+  margin-left: 8px;
+  font-size: 13px;
+}
+
+/* Điểm tập trung */
+.dep-meeting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  margin-bottom: 10px;
+  font-size: 13.5px;
+}
+
+.dep-meeting-text {
+  color: #1e293b;
+  word-break: break-word;
+}
+
+.dep-meeting-missing {
+  color: #d97706;
+  font-weight: 700;
+}
+
+.btn-meeting-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.btn-meeting-edit:hover {
+  background: #f1f5f9;
+}
+
+.dep-meeting-edit {
+  padding: 10px 12px;
+  background: #f8fafc;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  margin-bottom: 10px;
+}
+
+.dep-meeting-inputs {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.dep-meeting-field label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #475569;
+  margin-bottom: 3px;
+}
+
+.dep-meeting-field .form-input {
+  padding: 7px 10px;
+  font-size: 13px;
+}
+
+.dep-meeting-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.btn-meeting-save,
+.btn-meeting-cancel {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.btn-meeting-save {
+  background: var(--primary-blue);
+  color: #fff;
+}
+
+.btn-meeting-save:hover:not(:disabled) {
+  background: #1976d2;
+}
+
+.btn-meeting-cancel {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+@media (max-width: 640px) {
+  .dep-meeting-inputs {
+    grid-template-columns: 1fr;
+  }
+}

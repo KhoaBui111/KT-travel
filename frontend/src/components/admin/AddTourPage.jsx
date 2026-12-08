@@ -4,7 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { FiUpload, FiX, FiPlus } from 'react-icons/fi';
 import { getTour, createTour, updateTour, errorMessages } from '../../services/tourService';
 import { getStaffList } from '../../services/staffService';
-import { chuanHoaLichTrinh, formatGio } from '../../utils/tripFormatters';
+import { chuanHoaLichTrinh, formatGio, parseSoDem } from '../../utils/tripFormatters';
 import { notify } from '../common/feedback';
 import ItineraryEditor from './ItineraryEditor';
 import DepartureListEditor from './DepartureListEditor';
@@ -504,6 +504,7 @@ const AddTourPage = ({ isEdit = false }) => {
               setFormData((prev) => ({ ...prev, departures: next }))
             }
             staffList={staffList}
+            soDem={parseSoDem(formData.duration)}
           />
 
           {/* Row 2 cột: Thời lượng + Hãng */}

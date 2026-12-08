@@ -27,6 +27,23 @@ export const formatNgay = (iso) => {
   return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleDateString('vi-VN');
 };
 
+/** Cộng/trừ ngày trên chuỗi ISO YYYY-MM-DD (UTC, không lệch múi giờ) */
+export const congNgayISO = (iso, soNgay) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '').trim());
+  if (!m) return '';
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + soNgay));
+  return d.toISOString().slice(0, 10);
+};
+
+/** Tách số đêm từ chuỗi thời lượng ("5 ngày 4 đêm" -> 4, "1 ngày 0 đêm" -> 0, "1 ngày" -> 0) */
+export const parseSoDem = (duration) => {
+  if (!duration || typeof duration !== 'string') return null;
+  const nums = Array.from(duration.matchAll(/\d+/g), (m) => Number(m[0]));
+  if (nums.length >= 2) return Math.max(0, nums[1]);
+  if (nums.length === 1) return Math.max(0, nums[0] - 1);
+  return null;
+};
+
 /** Ngày giờ ISO -> HH:mm dd/mm/yyyy */
 export const formatNgayGio = (iso) => {
   if (!iso) return '—';

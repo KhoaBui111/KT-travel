@@ -15,6 +15,7 @@ import { formatCurrency } from '../../data/mockData';
 import { TRANG_THAI_DON, PHUONG_THUC_TT } from '../../services/bookingService';
 import {
   chuanHoaLichTrinh,
+  congNgayISO,
   formatGio,
   formatNgay,
   formatNgayGio,
@@ -27,6 +28,42 @@ import { DEFAULT_HOTLINE } from '../../services/sharedInfo';
 import './ElectronicTicket.css';
 
 const GIOI_TINH = { NAM: 'Nam', NU: 'Nữ', KHAC: 'Khác' };
+
+const nhomLuuTru = (ds) => {
+  const groups = [];
+  for (const item of ds) {
+    const dem = Number(item.dem_thu);
+    const name = (item.ten_khach_san || '').trim();
+    const addr = (item.dia_chi || '').trim();
+    const phone = (item.so_dien_thoai || '').trim();
+    const note = (item.ghi_chu || '').trim();
+    const prev = groups[groups.length - 1];
+
+    if (
+      prev &&
+      dem === prev.endNight + 1 &&
+      name.toLowerCase() === prev.ten_khach_san.toLowerCase() &&
+      addr.toLowerCase() === prev.dia_chi.toLowerCase()
+    ) {
+      prev.endNight = dem;
+      prev.endDate = item.ngay || prev.endDate;
+      if (!prev.so_dien_thoai && phone) prev.so_dien_thoai = phone;
+      if (note && !prev.notes.includes(note)) prev.notes.push(note);
+    } else {
+      groups.push({
+        startNight: dem,
+        endNight: dem,
+        startDate: item.ngay || '',
+        endDate: item.ngay || '',
+        ten_khach_san: name,
+        dia_chi: addr,
+        so_dien_thoai: phone,
+        notes: note ? [note] : [],
+      });
+    }
+  }
+  return groups;
+};
 
 /**
  * ElectronicTicket - Vé điện tử cho 1 đơn đặt tour.
@@ -47,6 +84,7 @@ const ElectronicTicket = ({ booking }) => {
   const luuTru = Array.isArray(booking.luu_tru)
     ? [...booking.luu_tru].sort((a, b) => (a.dem_thu ?? 0) - (b.dem_thu ?? 0))
     : [];
+  const luuTruGroups = nhomLuuTru(luuTru);
   const hoanTien = booking.hoan_tien;
   const daHuy = booking.trang_thai === 'DA_HUY';
 
@@ -188,23 +226,37 @@ const ElectronicTicket = ({ booking }) => {
         ) : (
           <>
             <div className="eticket-hotel-list">
-              {luuTru.map((hotel, idx) => {
+              {luuTruGroups.map((group, idx) => {
                 const mapQuery = encodeURIComponent(
-                  `${hotel.ten_khach_san || ''}, ${hotel.dia_chi || ''}`
+                  `${group.ten_khach_san}, ${group.dia_chi}`
                 );
                 const mapUrl = `https://www.google.com/maps/search/?api=1&query=${mapQuery}`;
-                const telHref = hotel.so_dien_thoai
-                  ? `tel:${String(hotel.so_dien_thoai).replace(/\s+/g, '')}`
+                const telHref = group.so_dien_thoai
+                  ? `tel:${group.so_dien_thoai.replace(/\s+/g, '')}`
                   : null;
+                const isRange = group.endNight > group.startNight;
+                const checkoutDate = isRange ? congNgayISO(group.endDate, 1) : '';
+                const dateLabel = isRange
+                  ? group.startDate && checkoutDate
+                    ? ` (${formatNgay(group.startDate)} – ${formatNgay(checkoutDate)})`
+                    : ''
+                  : group.startDate
+                    ? ` (${formatNgay(group.startDate)})`
+                    : '';
+                const nightLabel = isRange
+                  ? `Đêm ${group.startNight}–${group.endNight}`
+                  : `Đêm ${group.startNight}`;
+                const noteText = group.notes.join('; ');
+
                 return (
-                  <div key={`${hotel.dem_thu ?? idx}-${idx}`} className="eticket-hotel-item">
+                  <div key={`${group.startNight}-${group.endNight}-${idx}`} className="eticket-hotel-item">
                     <div className="eticket-hotel-main">
                       <span>
                         <strong>
-                          Đêm {hotel.dem_thu}
-                          {hotel.ngay ? ` (${formatNgay(hotel.ngay)})` : ''}:
+                          {nightLabel}
+                          {dateLabel}:
                         </strong>{' '}
-                        {hotel.ten_khach_san} — {hotel.dia_chi}
+                        {group.ten_khach_san} — {group.dia_chi}
                       </span>
                       <a
                         href={mapUrl}
@@ -215,15 +267,15 @@ const ElectronicTicket = ({ booking }) => {
                         <FiMapPin size={13} /> Xem bản đồ
                       </a>
                     </div>
-                    {(hotel.so_dien_thoai || hotel.ghi_chu) && (
+                    {(group.so_dien_thoai || noteText) && (
                       <div className="eticket-hotel-meta">
-                        {hotel.so_dien_thoai && (
+                        {group.so_dien_thoai && (
                           <a href={telHref} className="eticket-tel-link">
-                            <FiPhone size={13} /> {hotel.so_dien_thoai}
+                            <FiPhone size={13} /> {group.so_dien_thoai}
                           </a>
                         )}
-                        {hotel.ghi_chu && (
-                          <span className="eticket-hotel-note">Ghi chú: {hotel.ghi_chu}</span>
+                        {noteText && (
+                          <span className="eticket-hotel-note">Ghi chú: {noteText}</span>
                         )}
                       </div>
                     )}
