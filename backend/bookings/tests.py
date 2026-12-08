@@ -1,9 +1,11 @@
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 from urllib.parse import parse_qsl, urlparse
 from zoneinfo import ZoneInfo
 
+from anymail.exceptions import AnymailError
 from django.core import mail
 from django.db import IntegrityError, transaction
 from django.test import override_settings
@@ -37,6 +39,13 @@ def dang_nhap(email, vai_tro="KHACH_HANG"):
 def sinh_nam_truoc(so_tuoi, moc):
     """Ngày sinh để tới ngày `moc` người đó vừa tròn `so_tuoi` tuổi + 10 ngày."""
     return date(moc.year - so_tuoi, moc.month, 1) - timedelta(days=10)
+
+
+class TestAnymailError(AnymailError):
+    def __init__(self, status_code, response):
+        super().__init__("provider rejected email")
+        self.status_code = status_code
+        self.response = response
 
 
 class DatTourBase(APITestCase):
@@ -933,6 +942,21 @@ class BookingEmailTest(DatTourBase):
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertEqual(DonDatTour.objects.count(), 1)
+
+    @override_settings(ANYMAIL={"BREVO_API_KEY": "test-api-key"})
+    def test_provider_failure_logs_status_without_api_key(self):
+        error = TestAnymailError(
+            401,
+            SimpleNamespace(text="Rejected key=test-api-key"),
+        )
+        email = Mock()
+        email.send.side_effect = error
+
+        with self.assertLogs("bookings.emails", level="ERROR") as logs:
+            emails._gui_email(email, "dat_tour", 17)
+
+        self.assertIn("status_code=401", logs.output[0])
+        self.assertNotIn("test-api-key", logs.output[0])
 
 
 class APIThongTinChuyenDiTest(DatTourBase):

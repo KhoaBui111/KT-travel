@@ -1,6 +1,8 @@
+from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import parse_qs, unquote, urlparse
 
+from anymail.exceptions import AnymailError
 from django.contrib.auth.hashers import make_password
 from django.core import mail, signing
 from django.core.cache import cache
@@ -13,6 +15,13 @@ from config.email_settings import build_email_settings
 from .models import TaiKhoan
 from .password_reset import TOKEN_DAT_LAI_SALT, tao_token_dat_lai
 from .token import dau_van_tay_mat_khau, tao_token
+
+
+class TestAnymailError(AnymailError):
+    def __init__(self, status_code, response):
+        super().__init__("provider rejected email")
+        self.status_code = status_code
+        self.response = response
 
 
 class EmailSettingsTests(SimpleTestCase):
@@ -263,13 +272,36 @@ class PasswordResetAPITest(APITestCase):
         self.assertEqual(mail.outbox, [])
 
     @patch("accounts.views.gui_email_dat_lai", side_effect=RuntimeError("transport failed"))
-    def test_email_failure_log_contains_exception_type_only(self, send_email):
+    def test_non_provider_email_failure_uses_exception_log(self, send_email):
         with self.assertLogs("accounts.views", level="ERROR") as logs:
             response = self.yeu_cau(self.tk.email)
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIn("RuntimeError", logs.output[0])
-        self.assertNotIn("transport failed", logs.output[0])
+        self.assertIn("transport failed", logs.output[0])
+        send_email.assert_called_once()
+
+    @override_settings(ANYMAIL={"BREVO_API_KEY": "test-api-key"})
+    @patch("accounts.views.gui_email_dat_lai")
+    def test_provider_failure_logs_status_without_secrets(self, send_email):
+        token = "reset-secret-token"
+        response_body = (
+            "Denied key=test-api-key token=reset-secret-token "
+            "url=https://example.test/reset/reset-secret-token"
+        )
+        send_email.side_effect = TestAnymailError(
+            401,
+            SimpleNamespace(text=response_body),
+        )
+
+        with self.assertLogs("accounts.views", level="ERROR") as logs:
+            response = self.yeu_cau(self.tk.email)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("status_code=401", logs.output[0])
+        self.assertNotIn("test-api-key", logs.output[0])
+        self.assertNotIn(token, logs.output[0])
+        self.assertNotIn("https://", logs.output[0])
         send_email.assert_called_once()
 
     def test_token_doi_mat_khau_mot_lan_va_vo_hieu_hoa_token_dang_nhap_cu(self):
