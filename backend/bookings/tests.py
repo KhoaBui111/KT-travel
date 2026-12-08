@@ -1132,8 +1132,8 @@ class NhanVienChoKhachTest(DatTourBase):
         )
 
     def test_don_da_huy_khong_tra_ve_nhan_vien(self):
-        hom_nay = timezone.localdate()
-        ngay_di = hom_nay + timedelta(days=1)
+        hom_nay = services.ngay_hom_nay_viet_nam()
+        ngay_di = hom_nay + timedelta(days=2)
         LichKhoiHanh.objects.filter(pk=self.lkh.pk).update(
             ngay_khoi_hanh=ngay_di,
             ngay_ket_thuc=ngay_di + timedelta(days=2),
