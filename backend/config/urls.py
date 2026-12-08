@@ -8,7 +8,7 @@ from bookings.views import (
     PhanCongView,
     QuanLyNhanVienView,
 )
-from tours.views import TourViewSet
+from tours.views import LuuTruChuyenDiView, TourViewSet
 
 router = DefaultRouter()
 router.register(r"tours", TourViewSet, basename="tour")
@@ -32,6 +32,11 @@ urlpatterns = [
         "api/tours/departures/<int:ma_lkh>/staff/<int:ma_phan_cong>/",
         PhanCongView.as_view(),
         name="departure-staff-detail",
+    ),
+    path(
+        "api/tours/departures/<int:ma_lkh>/hotels/",
+        LuuTruChuyenDiView.as_view(),
+        name="departure-hotels",
     ),
     path("api/", include(router.urls)),
 ]

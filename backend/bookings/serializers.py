@@ -136,6 +136,7 @@ class DonDatTourSerializer(serializers.ModelSerializer):
     ngay_hien_nhan_vien = serializers.SerializerMethodField()
     hoan_tien = serializers.SerializerMethodField()
     lich_trinh = serializers.SerializerMethodField()
+    luu_tru = serializers.SerializerMethodField()
     can_mang_theo = serializers.CharField(
         source="lich_khoi_hanh.tour.can_mang_theo", allow_null=True
     )
@@ -177,6 +178,22 @@ class DonDatTourSerializer(serializers.ModelSerializer):
                  "meals": row.bua_an or ""}
                 for row in obj.lich_khoi_hanh.tour.lich_trinh.all()]
 
+    def get_luu_tru(self, obj):
+        if obj.trang_thai == DonDatTour.TrangThai.DA_HUY:
+            return []
+        ngay_di = obj.lich_khoi_hanh.ngay_khoi_hanh
+        return [
+            {
+                "dem_thu": item.dem_thu,
+                "ten_khach_san": item.ten_khach_san,
+                "dia_chi": item.dia_chi,
+                "so_dien_thoai": item.so_dien_thoai,
+                "ghi_chu": item.ghi_chu,
+                "ngay": (ngay_di + timedelta(days=item.dem_thu - 1)).isoformat(),
+            }
+            for item in obj.lich_khoi_hanh.luu_tru.all()
+        ]
+
     class Meta:
         model = DonDatTour
         fields = [
@@ -188,7 +205,7 @@ class DonDatTourSerializer(serializers.ModelSerializer):
             "ngay_huy", "ly_do_huy", "phi_huy", "so_tien_hoan",
             "email_tai_khoan", "thanh_toan", "danh_gia", "gio_tap_trung", "diem_tap_trung",
             "hotline", "nhan_vien", "ngay_hien_nhan_vien", "hoan_tien", "lich_trinh",
-            "can_mang_theo",
+            "can_mang_theo", "luu_tru",
         ]
         read_only_fields = fields
 

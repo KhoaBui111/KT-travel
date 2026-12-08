@@ -16,7 +16,7 @@ from rest_framework.test import APITestCase
 
 from accounts.models import TaiKhoan
 from accounts.token import tao_token
-from tours.models import LichKhoiHanh, NhanVien, PhanCong, Tour
+from tours.models import LichKhoiHanh, LuuTru, NhanVien, PhanCong, Tour
 
 from . import emails, services, vnpay
 from .models import (
@@ -1114,6 +1114,12 @@ class NhanVienChoKhachTest(DatTourBase):
             self.url, self.du_lieu(30), format="json", **self.auth
         )
         don_id = response.data["id"]
+        LuuTru.objects.create(
+            lich_khoi_hanh=self.lkh,
+            dem_thu=1,
+            ten_khach_san="Hotel A",
+            dia_chi="Address A",
+        )
         services.huy_don(don_id, "Khách đổi kế hoạch")
 
         detail = self.client.get(f"{self.url}{don_id}/", **self.auth)
@@ -1121,6 +1127,40 @@ class NhanVienChoKhachTest(DatTourBase):
         self.assertEqual(detail.status_code, status.HTTP_200_OK, detail.data)
         self.assertEqual(detail.data["trang_thai"], DonDatTour.TrangThai.DA_HUY)
         self.assertEqual(detail.data["nhan_vien"], [])
+        self.assertEqual(detail.data["luu_tru"], [])
+
+    def test_chi_tiet_don_hien_thi_khach_san_theo_dem_va_ngay(self):
+        response = self.client.post(
+            self.url, self.du_lieu(30), format="json", **self.auth
+        )
+        don_id = response.data["id"]
+        LuuTru.objects.create(
+            lich_khoi_hanh=self.lkh,
+            dem_thu=2,
+            ten_khach_san="Hotel B",
+            dia_chi="Address B",
+        )
+        LuuTru.objects.create(
+            lich_khoi_hanh=self.lkh,
+            dem_thu=1,
+            ten_khach_san="Hotel A",
+            dia_chi="Address A",
+            so_dien_thoai="0901234567",
+            ghi_chu="Check in with the guide",
+        )
+
+        detail = self.client.get(f"{self.url}{don_id}/", **self.auth)
+
+        self.assertEqual(detail.status_code, status.HTTP_200_OK, detail.data)
+        self.assertEqual([row["dem_thu"] for row in detail.data["luu_tru"]], [1, 2])
+        self.assertEqual(
+            detail.data["luu_tru"][0]["ngay"],
+            self.lkh.ngay_khoi_hanh.isoformat(),
+        )
+        self.assertEqual(
+            detail.data["luu_tru"][1]["ngay"],
+            (self.lkh.ngay_khoi_hanh + timedelta(days=1)).isoformat(),
+        )
 
     def test_mot_nhan_vien_khong_nhan_2_vai_tro_cung_chuyen(self):
         with self.assertRaises(IntegrityError), transaction.atomic():

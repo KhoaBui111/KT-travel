@@ -8,7 +8,7 @@ from rest_framework.test import APITestCase
 from accounts.models import TaiKhoan
 from accounts.token import tao_token
 
-from .models import LichKhoiHanh, NgayLe, Tour, loai_ngay_cua
+from .models import LichKhoiHanh, LuuTru, NgayLe, Tour, loai_ngay_cua
 
 
 def tao_tai_khoan(email, vai_tro):
@@ -150,6 +150,54 @@ class TourAPITest(APITestCase):
             tour=self.tour, ngay_khoi_hanh=ngay, ngay_ket_thuc=ngay,
             gia_nguoi_lon=2_990_000, tong_so_cho=20, so_cho_da_dat=da_dat,
         )
+
+    def test_khach_hang_khong_duoc_quan_ly_khach_san_chuyen_di(self):
+        lkh = self._them_ngay(date(2026, 12, 10))
+
+        response = self.client.get(
+            f"/api/tours/departures/{lkh.pk}/hotels/", **self.khach
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_admin_thay_toan_bo_danh_sach_khach_san_va_tra_ve_thu_tu_dem(self):
+        lkh = self._them_ngay(date(2026, 12, 10))
+        url = f"/api/tours/departures/{lkh.pk}/hotels/"
+        data = [
+            {"dem_thu": 2, "ten_khach_san": "Hotel B", "dia_chi": "Address B"},
+            {"dem_thu": 1, "ten_khach_san": "Hotel A", "dia_chi": "Address A"},
+        ]
+
+        first = self.client.put(url, data, format="json", **self.admin)
+        replacement = [
+            {"dem_thu": 1, "ten_khach_san": "Replacement", "dia_chi": "New address"}
+        ]
+        second = self.client.put(url, replacement, format="json", **self.admin)
+        listed = self.client.get(url, **self.admin)
+
+        self.assertEqual(first.status_code, status.HTTP_200_OK, first.data)
+        self.assertEqual([row["dem_thu"] for row in first.data], [1, 2])
+        self.assertEqual(second.status_code, status.HTTP_200_OK, second.data)
+        self.assertEqual(second.data[0]["ten_khach_san"], "Replacement")
+        self.assertEqual(listed.data, second.data)
+        self.assertEqual(LuuTru.objects.filter(lich_khoi_hanh=lkh).count(), 1)
+
+    def test_khach_san_tu_choi_dem_trung_va_vuot_so_dem_tour(self):
+        lkh = self._them_ngay(date(2026, 12, 10))
+        url = f"/api/tours/departures/{lkh.pk}/hotels/"
+        duplicate = [
+            {"dem_thu": 1, "ten_khach_san": "Hotel A", "dia_chi": "Address A"},
+            {"dem_thu": 1, "ten_khach_san": "Hotel B", "dia_chi": "Address B"},
+        ]
+        too_many = [
+            {"dem_thu": 3, "ten_khach_san": "Hotel C", "dia_chi": "Address C"}
+        ]
+
+        for payload in (duplicate, too_many):
+            with self.subTest(payload=payload):
+                response = self.client.put(url, payload, format="json", **self.admin)
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(LuuTru.objects.filter(lich_khoi_hanh=lkh).exists())
 
     def test_hien_so_cho_con_lai(self):
         self._them_ngay(date(2026, 12, 10), da_dat=18)
