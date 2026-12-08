@@ -193,10 +193,18 @@ class TourAPITest(APITestCase):
             {"dem_thu": 3, "ten_khach_san": "Hotel C", "dia_chi": "Address C"}
         ]
 
-        for payload in (duplicate, too_many):
-            with self.subTest(payload=payload):
-                response = self.client.put(url, payload, format="json", **self.admin)
-                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        duplicate_response = self.client.put(
+            url, duplicate, format="json", **self.admin
+        )
+        self.assertEqual(duplicate_response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn(
+            "Mỗi đêm chỉ được nhập một khách sạn (trùng đêm thứ 1).",
+            str(duplicate_response.data),
+        )
+        too_many_response = self.client.put(
+            url, too_many, format="json", **self.admin
+        )
+        self.assertEqual(too_many_response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertFalse(LuuTru.objects.filter(lich_khoi_hanh=lkh).exists())
 
     def test_hien_so_cho_con_lai(self):

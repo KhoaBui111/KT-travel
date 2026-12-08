@@ -211,6 +211,8 @@ class DonDatTourSerializer(serializers.ModelSerializer):
 
 
 class MaGiamGiaSerializer(serializers.ModelSerializer):
+    ma = serializers.CharField(max_length=40, validators=[])
+
     class Meta:
         model = MaGiamGia
         fields = [
@@ -221,7 +223,13 @@ class MaGiamGiaSerializer(serializers.ModelSerializer):
         read_only_fields = ["ma_giam_gia", "so_luot_da_dung", "ngay_tao"]
 
     def validate_ma(self, value):
-        return value.strip().upper()
+        ma = value.strip().upper()
+        duplicates = MaGiamGia.objects.filter(ma=ma)
+        if self.instance:
+            duplicates = duplicates.exclude(pk=self.instance.pk)
+        if duplicates.exists():
+            raise serializers.ValidationError("Mã giảm giá này đã tồn tại.")
+        return ma
 
 
 class HuyDonSerializer(serializers.Serializer):

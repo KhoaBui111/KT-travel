@@ -197,6 +197,34 @@ class DatTourAPITest(DatTourBase):
         response = self.client.delete(f"/api/coupons/{coupon.pk}/", **admin)
         self.assertEqual(response.status_code, 405)
 
+    def test_coupon_api_rejects_lowercase_duplicate_with_normalized_message(self):
+        self.tao_ma(ma="QA10")
+        _, admin = dang_nhap("coupon-create-admin@kt.vn", "QUAN_TRI")
+        payload = {
+            "ma": "qa10",
+            "loai": MaGiamGia.Loai.PHAN_TRAM,
+            "gia_tri": 10,
+            "ngay_bat_dau": date.today().isoformat(),
+            "ngay_ket_thuc": (date.today() + timedelta(days=1)).isoformat(),
+        }
+
+        response = self.client.post("/api/coupons/", payload, format="json", **admin)
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data, {"ma": ["Mã giảm giá này đã tồn tại."]})
+
+    def test_coupon_api_rejects_patch_to_an_existing_code(self):
+        self.tao_ma(ma="QA10")
+        other = self.tao_ma(ma="WELCOME")
+        _, admin = dang_nhap("coupon-update-admin@kt.vn", "QUAN_TRI")
+
+        response = self.client.patch(
+            f"/api/coupons/{other.pk}/", {"ma": " qa10 "}, format="json", **admin
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data, {"ma": ["Mã giảm giá này đã tồn tại."]})
+
     def test_public_policy_and_quote_fee_share_cancel_rule(self):
         policy = self.client.get(f"{self.url}cancellation-policy/")
         self.assertEqual(policy.status_code, 200)

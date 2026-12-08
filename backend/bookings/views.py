@@ -171,6 +171,15 @@ class MaGiamGiaListCreateView(generics.ListCreateAPIView):
     queryset = MaGiamGia.objects.all().order_by("-ngay_tao")
     serializer_class = MaGiamGiaSerializer
 
+    def perform_create(self, serializer):
+        try:
+            with transaction.atomic():
+                serializer.save()
+        except IntegrityError as error:
+            raise exceptions.ValidationError(
+                {"ma": ["Mã giảm giá này đã tồn tại."]}
+            ) from error
+
 
 class MaGiamGiaDetailView(generics.RetrieveUpdateAPIView):
     authentication_classes = [TokenTaiKhoan]
@@ -178,6 +187,15 @@ class MaGiamGiaDetailView(generics.RetrieveUpdateAPIView):
     queryset = MaGiamGia.objects.all()
     serializer_class = MaGiamGiaSerializer
     http_method_names = ["patch", "head", "options"]
+
+    def perform_update(self, serializer):
+        try:
+            with transaction.atomic():
+                serializer.save()
+        except IntegrityError as error:
+            raise exceptions.ValidationError(
+                {"ma": ["Mã giảm giá này đã tồn tại."]}
+            ) from error
 
 
 class NhomTuoiView(APIView):
