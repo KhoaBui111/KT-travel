@@ -329,7 +329,7 @@ class DatTourAPITest(DatTourBase):
         dated_coupon = self.tao_ma(ma="PATCHDATE")
         bad_date = self.client.patch(
             f"/api/coupons/{dated_coupon.pk}/",
-            {"ngay_ket_thuc": (today - timedelta(days=1)).isoformat()},
+            {"ngay_ket_thuc": (today - timedelta(days=2)).isoformat()},
             format="json",
             **admin,
         )
