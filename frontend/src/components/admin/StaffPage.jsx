@@ -16,7 +16,13 @@ const StaffPage = () => {
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [onlyAssigned, setOnlyAssigned] = useState(false);
   const [busyId, setBusyId] = useState(null);
+  const [assignmentStaff, setAssignmentStaff] = useState(null);
+  const [assignments, setAssignments] = useState([]);
+  const [showPastAssignments, setShowPastAssignments] = useState(false);
+  const [assignmentsLoading, setAssignmentsLoading] = useState(false);
+  const [assignmentsError, setAssignmentsError] = useState('');
 
   // Modal thêm / sửa
   const [modalOpen, setModalOpen] = useState(false);
@@ -129,8 +135,38 @@ const StaffPage = () => {
       (nv.ten_nv || '').toLowerCase().includes(q) ||
       (nv.so_dien_thoai || '').toLowerCase().includes(q);
     const matchStatus = !statusFilter || nv.trang_thai === statusFilter;
-    return matchText && matchStatus;
+    const matchAssigned = !onlyAssigned || (nv.so_chuyen_sap_toi || 0) > 0;
+    return matchText && matchStatus && matchAssigned;
   });
+
+  const openAssignments = (nv) => {
+    setAssignmentStaff(nv);
+    setAssignments(nv.phan_cong || []);
+    setShowPastAssignments(false);
+    setAssignmentsError('');
+  };
+
+  const togglePastAssignments = async (event) => {
+    const includePast = event.target.checked;
+    setShowPastAssignments(includePast);
+    setAssignmentsError('');
+    if (!includePast || !assignmentStaff) {
+      setAssignments(assignmentStaff?.phan_cong || []);
+      return;
+    }
+
+    setAssignmentsLoading(true);
+    try {
+      const rows = await getStaffList(true);
+      const id = assignmentStaff.ma_nv ?? assignmentStaff.id;
+      const refreshed = rows.find((item) => (item.ma_nv ?? item.id) === id);
+      setAssignments(refreshed?.phan_cong || []);
+    } catch (err) {
+      setAssignmentsError(err.message || 'Không thể tải phân công.');
+    } finally {
+      setAssignmentsLoading(false);
+    }
+  };
 
   return (
     <div className="admin-layout">
@@ -163,6 +199,11 @@ const StaffPage = () => {
             <option value="DANG_LAM">Đang làm</option>
             <option value="NGHI_VIEC">Nghỉ việc</option>
           </select>
+          <label className="staff-assigned-filter">
+            <input type="checkbox" checked={onlyAssigned}
+              onChange={(event) => setOnlyAssigned(event.target.checked)} />
+            Chỉ nhân viên đang có chuyến
+          </label>
         </div>
 
         {error && <p className="staff-error">{error}</p>}
@@ -175,18 +216,19 @@ const StaffPage = () => {
                 <th>Họ và tên</th>
                 <th>Số điện thoại</th>
                 <th>Trạng thái</th>
+                <th>Chuyến được phân công</th>
                 <th>Thao tác</th>
               </tr>
             </thead>
             <tbody>
               {loading && (
                 <tr>
-                  <td colSpan={5} style={{ textAlign: 'center' }}>Đang tải danh sách nhân viên...</td>
+                  <td colSpan={6} style={{ textAlign: 'center' }}>Đang tải danh sách nhân viên...</td>
                 </tr>
               )}
               {!loading && filtered.length === 0 && (
                 <tr>
-                  <td colSpan={5} style={{ textAlign: 'center' }}>Chưa có nhân viên phù hợp.</td>
+                  <td colSpan={6} style={{ textAlign: 'center' }}>Chưa có nhân viên phù hợp.</td>
                 </tr>
               )}
               {!loading &&
@@ -204,6 +246,13 @@ const StaffPage = () => {
                         <span className={`staff-status ${isWorking ? 'working' : 'resigned'}`}>
                           {isWorking ? 'Đang làm' : 'Nghỉ việc'}
                         </span>
+                      </td>
+                      <td>
+                        <button type="button" className="btn-staff-assignments"
+                          onClick={() => openAssignments(nv)}>
+                          <span className="staff-assignment-count">{nv.so_chuyen_sap_toi || 0}</span>
+                          Xem phân công
+                        </button>
                       </td>
                       <td className="staff-actions-cell">
                         <button
@@ -230,6 +279,50 @@ const StaffPage = () => {
             </tbody>
           </table>
         </div>
+
+        {assignmentStaff && (
+          <div className="staff-modal-overlay" onMouseDown={() => setAssignmentStaff(null)}>
+            <div className="staff-assignments-modal" role="dialog" aria-modal="true"
+              aria-labelledby="staff-assignments-title"
+              onMouseDown={(event) => event.stopPropagation()}>
+              <div className="staff-modal-head">
+                <div>
+                  <h2 id="staff-assignments-title">Phân công: {assignmentStaff.ten_nv}</h2>
+                  <p>{assignmentStaff.so_chuyen_sap_toi || 0} chuyến sắp tới</p>
+                </div>
+                <button type="button" className="staff-modal-close"
+                  onClick={() => setAssignmentStaff(null)} aria-label="Đóng">
+                  <FiX size={18} />
+                </button>
+              </div>
+              <label className="staff-past-toggle">
+                <input type="checkbox" checked={showPastAssignments}
+                  onChange={togglePastAssignments} />
+                Hiện cả chuyến đã qua
+              </label>
+              {assignmentsError && <p className="staff-error" role="alert">{assignmentsError}</p>}
+              <div className="staff-table-wrapper">
+                <table className="staff-table staff-assignment-table">
+                  <thead><tr><th>Tour</th><th>Ngày đi – về</th><th>Vai trò</th></tr></thead>
+                  <tbody>
+                    {assignmentsLoading && <tr><td colSpan={3}>Đang tải phân công...</td></tr>}
+                    {!assignmentsLoading && assignments.length === 0 && (
+                      <tr><td colSpan={3} className="staff-no-assignments">Chưa phân công</td></tr>
+                    )}
+                    {!assignmentsLoading && assignments.map((item) => (
+                      <tr key={item.ma_phan_cong}>
+                        <td>{item.ten_tour}</td>
+                        <td>{new Date(item.ngay_khoi_hanh).toLocaleDateString('vi-VN')} – {' '}
+                          {new Date(item.ngay_ket_thuc).toLocaleDateString('vi-VN')}</td>
+                        <td>{item.vai_tro_hien_thi}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
 
         {modalOpen && (
           <div className="staff-modal-overlay" onMouseDown={closeModal}>

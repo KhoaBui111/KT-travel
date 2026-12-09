@@ -225,6 +225,251 @@ class DatTourAPITest(DatTourBase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.data, {"ma": ["Mã giảm giá này đã tồn tại."]})
 
+    def test_coupon_validation_covers_amount_dates_and_limits(self):
+        _, admin = dang_nhap("coupon-validation-admin@kt.vn", "QUAN_TRI")
+        today = date.today()
+        invalid_payloads = [
+            (
+                {
+                    "ma": "PCT150", "loai": "PHAN_TRAM", "gia_tri": 150,
+                    "ngay_bat_dau": today.isoformat(),
+                    "ngay_ket_thuc": (today + timedelta(days=1)).isoformat(),
+                },
+                "gia_tri",
+                "Giảm theo phần trăm chỉ từ 1 đến 100%.",
+            ),
+            (
+                {
+                    "ma": "PCT000", "loai": "PHAN_TRAM", "gia_tri": 0,
+                    "ngay_bat_dau": today.isoformat(),
+                    "ngay_ket_thuc": (today + timedelta(days=1)).isoformat(),
+                },
+                "gia_tri",
+                "Giảm theo phần trăm chỉ từ 1 đến 100%.",
+            ),
+            (
+                {
+                    "ma": "FIX999", "loai": "SO_TIEN", "gia_tri": 999,
+                    "ngay_bat_dau": today.isoformat(),
+                    "ngay_ket_thuc": (today + timedelta(days=1)).isoformat(),
+                },
+                "gia_tri",
+                "Mức giảm tiền phải từ 1.000đ.",
+            ),
+            (
+                {
+                    "ma": "BADDATE", "loai": "PHAN_TRAM", "gia_tri": 10,
+                    "ngay_bat_dau": today.isoformat(),
+                    "ngay_ket_thuc": (today - timedelta(days=1)).isoformat(),
+                },
+                "ngay_ket_thuc",
+                "Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.",
+            ),
+            (
+                {
+                    "ma": "BADMIN", "loai": "PHAN_TRAM", "gia_tri": 10,
+                    "don_toi_thieu": -1,
+                    "ngay_bat_dau": today.isoformat(),
+                    "ngay_ket_thuc": (today + timedelta(days=1)).isoformat(),
+                },
+                "don_toi_thieu",
+                "Đơn tối thiểu không được âm.",
+            ),
+            (
+                {
+                    "ma": "BADMAX", "loai": "PHAN_TRAM", "gia_tri": 10,
+                    "so_luot_toi_da": 0,
+                    "ngay_bat_dau": today.isoformat(),
+                    "ngay_ket_thuc": (today + timedelta(days=1)).isoformat(),
+                },
+                "so_luot_toi_da",
+                "Lượt tối đa phải từ 1 trở lên hoặc để trống.",
+            ),
+        ]
+
+        for payload, field, message in invalid_payloads:
+            with self.subTest(code=payload["ma"]):
+                response = self.client.post(
+                    "/api/coupons/", payload, format="json", **admin
+                )
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(response.data[field], [message])
+
+        fixed_payload = {
+            "ma": "FIXED1000", "loai": "SO_TIEN", "gia_tri": 1000,
+            "giam_toi_da": 500,
+            "ngay_bat_dau": today.isoformat(),
+            "ngay_ket_thuc": (today + timedelta(days=1)).isoformat(),
+        }
+        fixed = self.client.post(
+            "/api/coupons/", fixed_payload, format="json", **admin
+        )
+        self.assertEqual(fixed.status_code, status.HTTP_201_CREATED, fixed.data)
+        self.assertIsNone(MaGiamGia.objects.get(ma="FIXED1000").giam_toi_da)
+
+        capped_coupon = self.tao_ma(ma="SWITCHED", giam_toi_da=500_000)
+        switched = self.client.patch(
+            f"/api/coupons/{capped_coupon.pk}/",
+            {"loai": "SO_TIEN", "gia_tri": 1000},
+            format="json",
+            **admin,
+        )
+        self.assertEqual(switched.status_code, status.HTTP_200_OK, switched.data)
+        self.assertIsNone(MaGiamGia.objects.get(pk=capped_coupon.pk).giam_toi_da)
+
+        coupon = self.tao_ma(so_luot_toi_da=2)
+        MaGiamGia.objects.filter(pk=coupon.pk).update(so_luot_da_dung=2)
+        patch_response = self.client.patch(
+            f"/api/coupons/{coupon.pk}/", {"so_luot_toi_da": 1},
+            format="json", **admin,
+        )
+        self.assertEqual(patch_response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("so_luot_toi_da", patch_response.data)
+
+        dated_coupon = self.tao_ma(ma="PATCHDATE")
+        bad_date = self.client.patch(
+            f"/api/coupons/{dated_coupon.pk}/",
+            {"ngay_ket_thuc": (today - timedelta(days=2)).isoformat()},
+            format="json",
+            **admin,
+        )
+        self.assertEqual(bad_date.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            bad_date.data["ngay_ket_thuc"],
+            ["Ngày kết thúc phải sau hoặc bằng ngày bắt đầu."],
+        )
+
+    def test_coupon_integrity_errors_are_mapped_by_constraint_type(self):
+        _, admin = dang_nhap("coupon-integrity-admin@kt.vn", "QUAN_TRI")
+        payload = {
+            "ma": "RACE10", "loai": "PHAN_TRAM", "gia_tri": 10,
+            "ngay_bat_dau": date.today().isoformat(),
+            "ngay_ket_thuc": (date.today() + timedelta(days=1)).isoformat(),
+        }
+        with patch(
+            "bookings.serializers.MaGiamGiaSerializer.create",
+            side_effect=IntegrityError("CHECK constraint failed: mgg_loai_hop_le"),
+        ):
+            generic = self.client.post("/api/coupons/", payload, format="json", **admin)
+        self.assertEqual(generic.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            generic.data, {"detail": ["Dữ liệu mã giảm giá không hợp lệ."]}
+        )
+
+        with patch(
+            "bookings.serializers.MaGiamGiaSerializer.create",
+            side_effect=IntegrityError("UNIQUE constraint failed: ma_giam_gia.ma"),
+        ):
+            duplicate = self.client.post("/api/coupons/", payload, format="json", **admin)
+        self.assertEqual(duplicate.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(duplicate.data, {"ma": ["Mã giảm giá này đã tồn tại."]})
+
+        coupon = self.tao_ma(ma="UPDATE-RACE")
+        with patch(
+            "bookings.serializers.MaGiamGiaSerializer.update",
+            side_effect=IntegrityError(
+                'duplicate key violates unique constraint "ma_giam_gia_ma_key"'
+            ),
+        ):
+            update = self.client.patch(
+                f"/api/coupons/{coupon.pk}/", {"ma": "UPDATE-RACE"},
+                format="json", **admin,
+            )
+        self.assertEqual(update.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(update.data, {"ma": ["Mã giảm giá này đã tồn tại."]})
+
+    def test_coupon_orders_endpoint_lists_usage_for_admin_only(self):
+        today = services.ngay_hom_nay_viet_nam()
+        coupon = self.tao_ma(
+            ngay_bat_dau=today - timedelta(days=1),
+            ngay_ket_thuc=today + timedelta(days=1),
+        )
+        booked = self.client.post(
+            self.url,
+            self.du_lieu(30, ma_giam_gia=coupon.ma),
+            format="json",
+            **self.auth,
+        )
+        _, admin = dang_nhap("coupon-orders-admin@kt.vn", "QUAN_TRI")
+        url = f"/api/coupons/{coupon.pk}/orders/"
+
+        denied = self.client.get(url, **self.auth)
+        response = self.client.get(url, **admin)
+
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual(response.data[0]["ma_don"], booked.data["id"])
+        self.assertEqual(response.data[0]["email_khach"], self.khach.email)
+        self.assertIn("ngay_dat", response.data[0])
+        self.assertIn("so_tien_giam", response.data[0])
+
+    def test_staff_list_includes_current_assignments_and_all_can_include_past(self):
+        _, admin = dang_nhap("staff-assignments-admin@kt.vn", "QUAN_TRI")
+        staff = NhanVien.objects.create(
+            ten_nv="Assigned staff", so_dien_thoai="0901234567"
+        )
+        today = services.ngay_hom_nay_viet_nam()
+        past_start = today - timedelta(days=10)
+        past_lkh = LichKhoiHanh.objects.create(
+            tour=self.lkh.tour,
+            ngay_khoi_hanh=past_start,
+            ngay_ket_thuc=past_start + timedelta(days=2),
+            gia_nguoi_lon=2_000_000,
+            tong_so_cho=5,
+        )
+        PhanCong.objects.create(
+            nhan_vien=staff,
+            lich_khoi_hanh=past_lkh,
+            vai_tro=PhanCong.VaiTro.GIAM_SAT,
+        )
+        PhanCong.objects.create(
+            nhan_vien=staff,
+            lich_khoi_hanh=self.lkh,
+            vai_tro=PhanCong.VaiTro.HUONG_DAN_VIEN,
+        )
+        later_start = self.ngay_di + timedelta(days=10)
+        later_lkh = LichKhoiHanh.objects.create(
+            tour=self.lkh.tour,
+            ngay_khoi_hanh=later_start,
+            ngay_ket_thuc=later_start + timedelta(days=2),
+            gia_nguoi_lon=2_000_000,
+            tong_so_cho=5,
+        )
+        PhanCong.objects.create(
+            nhan_vien=staff,
+            lich_khoi_hanh=later_lkh,
+            vai_tro=PhanCong.VaiTro.DIEU_HANH,
+        )
+        empty_staff = NhanVien.objects.create(
+            ten_nv="No trips", so_dien_thoai="0901234568"
+        )
+
+        current = self.client.get("/api/staff/", **admin)
+        all_trips = self.client.get("/api/staff/?all=1", **admin)
+        current_by_id = {row["ma_nv"]: row for row in current.data}
+        all_by_id = {row["ma_nv"]: row for row in all_trips.data}
+
+        self.assertEqual(current_by_id[staff.pk]["so_chuyen_sap_toi"], 2)
+        self.assertEqual(len(current_by_id[staff.pk]["phan_cong"]), 2)
+        self.assertEqual(
+            [row["ma_lkh"] for row in current_by_id[staff.pk]["phan_cong"]],
+            [self.lkh.pk, later_lkh.pk],
+        )
+        self.assertEqual(
+            current_by_id[staff.pk]["phan_cong"][0]["vai_tro_hien_thi"],
+            "Hướng dẫn viên",
+        )
+        self.assertEqual(
+            set(current_by_id[staff.pk]["phan_cong"][0]),
+            {
+                "ma_phan_cong", "ma_lkh", "ma_tour", "ten_tour", "ngay_khoi_hanh",
+                "ngay_ket_thuc", "vai_tro", "vai_tro_hien_thi",
+            },
+        )
+        self.assertEqual(len(all_by_id[staff.pk]["phan_cong"]), 3)
+        self.assertEqual(all_by_id[staff.pk]["so_chuyen_sap_toi"], 2)
+        self.assertEqual(current_by_id[empty_staff.pk]["so_chuyen_sap_toi"], 0)
+
     def test_public_policy_and_quote_fee_share_cancel_rule(self):
         policy = self.client.get(f"{self.url}cancellation-policy/")
         self.assertEqual(policy.status_code, 200)

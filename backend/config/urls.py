@@ -5,6 +5,7 @@ from rest_framework.routers import DefaultRouter
 from bookings.views import (
     MaGiamGiaDetailView,
     MaGiamGiaListCreateView,
+    MaGiamGiaOrdersView,
     PhanCongView,
     QuanLyNhanVienView,
 )
@@ -18,6 +19,11 @@ urlpatterns = [
     path("api/auth/", include("accounts.urls")),
     path("api/bookings/", include("bookings.urls")),
     path("api/coupons/", MaGiamGiaListCreateView.as_view(), name="coupons"),
+    path(
+        "api/coupons/<int:pk>/orders/",
+        MaGiamGiaOrdersView.as_view(),
+        name="coupon-orders",
+    ),
     path(
         "api/coupons/<int:pk>/", MaGiamGiaDetailView.as_view(), name="coupon-detail"
     ),

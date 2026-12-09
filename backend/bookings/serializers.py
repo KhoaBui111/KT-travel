@@ -231,6 +231,54 @@ class MaGiamGiaSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Mã giảm giá này đã tồn tại.")
         return ma
 
+    def validate(self, attrs):
+        instance = self.instance
+
+        def value(name):
+            return attrs.get(name, getattr(instance, name, None))
+
+        errors = {}
+        loai = value("loai")
+        gia_tri = value("gia_tri")
+        if loai == MaGiamGia.Loai.PHAN_TRAM:
+            if gia_tri is not None and not 1 <= gia_tri <= 100:
+                errors["gia_tri"] = "Giảm theo phần trăm chỉ từ 1 đến 100%."
+        elif loai == MaGiamGia.Loai.SO_TIEN:
+            attrs["giam_toi_da"] = None
+            if gia_tri is not None and gia_tri < 1000:
+                errors["gia_tri"] = "Mức giảm tiền phải từ 1.000đ."
+
+        ngay_bat_dau = value("ngay_bat_dau")
+        ngay_ket_thuc = value("ngay_ket_thuc")
+        if ngay_bat_dau and ngay_ket_thuc and ngay_ket_thuc < ngay_bat_dau:
+            errors["ngay_ket_thuc"] = "Ngày kết thúc phải sau hoặc bằng ngày bắt đầu."
+
+        don_toi_thieu = value("don_toi_thieu")
+        if don_toi_thieu is not None and don_toi_thieu < 0:
+            errors["don_toi_thieu"] = "Đơn tối thiểu không được âm."
+
+        so_luot_toi_da = value("so_luot_toi_da")
+        if so_luot_toi_da is not None and so_luot_toi_da < 1:
+            errors["so_luot_toi_da"] = "Lượt tối đa phải từ 1 trở lên hoặc để trống."
+        elif (
+            so_luot_toi_da is not None
+            and instance
+            and so_luot_toi_da < instance.so_luot_da_dung
+        ):
+            errors["so_luot_toi_da"] = "Không thể thấp hơn số lượt mã đã sử dụng."
+
+        if errors:
+            raise serializers.ValidationError(errors)
+        return attrs
+
+
+class DonDatTourMaGiamGiaSerializer(serializers.ModelSerializer):
+    email_khach = serializers.EmailField(source="tai_khoan.email")
+
+    class Meta:
+        model = DonDatTour
+        fields = ["ma_don", "email_khach", "ngay_dat", "so_tien_giam"]
+
 
 class HuyDonSerializer(serializers.Serializer):
     ly_do = serializers.CharField(max_length=500, required=False, allow_blank=True)
@@ -241,10 +289,51 @@ class XacNhanHoanTienSerializer(serializers.Serializer):
     ma_giao_dich = serializers.CharField(max_length=100, required=False, allow_blank=True)
 
 
+class PhanCongNhanVienSerializer(serializers.ModelSerializer):
+    ma_lkh = serializers.IntegerField(source="lich_khoi_hanh.ma_lkh")
+    ma_tour = serializers.IntegerField(source="lich_khoi_hanh.tour.ma_tour")
+    ten_tour = serializers.CharField(source="lich_khoi_hanh.tour.ten_tour")
+    ngay_khoi_hanh = serializers.DateField(source="lich_khoi_hanh.ngay_khoi_hanh")
+    ngay_ket_thuc = serializers.DateField(source="lich_khoi_hanh.ngay_ket_thuc")
+    vai_tro_hien_thi = serializers.CharField(source="get_vai_tro_display")
+
+    class Meta:
+        model = PhanCong
+        fields = [
+            "ma_phan_cong", "ma_lkh", "ma_tour", "ten_tour", "ngay_khoi_hanh",
+            "ngay_ket_thuc", "vai_tro", "vai_tro_hien_thi",
+        ]
+
+
 class NhanVienSerializer(serializers.ModelSerializer):
+    phan_cong = serializers.SerializerMethodField()
+    so_chuyen_sap_toi = serializers.SerializerMethodField()
+
+    def _phan_cong(self, obj):
+        rows = getattr(obj, "phan_cong_hien_thi", None)
+        if rows is not None:
+            return rows
+        return obj.phan_cong.filter(
+            lich_khoi_hanh__ngay_ket_thuc__gte=services.ngay_hom_nay_viet_nam()
+        ).select_related("lich_khoi_hanh__tour").order_by(
+            "lich_khoi_hanh__ngay_khoi_hanh", "ma_phan_cong"
+        )
+
+    def get_phan_cong(self, obj):
+        return PhanCongNhanVienSerializer(self._phan_cong(obj), many=True).data
+
+    def get_so_chuyen_sap_toi(self, obj):
+        count = getattr(obj, "so_chuyen_sap_toi", None)
+        if count is not None:
+            return count
+        return len(self._phan_cong(obj))
+
     class Meta:
         model = NhanVien
-        fields = ["ma_nv", "ten_nv", "so_dien_thoai", "trang_thai"]
+        fields = [
+            "ma_nv", "ten_nv", "so_dien_thoai", "trang_thai", "phan_cong",
+            "so_chuyen_sap_toi",
+        ]
         read_only_fields = ["ma_nv"]
 
 

@@ -1,6 +1,6 @@
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Count, Prefetch, Q
 from django.utils import timezone
 from rest_framework import exceptions, generics, status
 from rest_framework.response import Response
@@ -15,6 +15,7 @@ from .serializers import (
     DanhGiaSerializer,
     DatTourDayDuSerializer,
     DatTourSerializer,
+    DonDatTourMaGiamGiaSerializer,
     DonDatTourSerializer,
     HuyDonSerializer,
     MaGiamGiaSerializer,
@@ -31,7 +32,25 @@ class QuanLyNhanVienView(APIView):
     permission_classes = [DaDangNhap, LaQuanTri]
 
     def get(self, request):
-        return Response(NhanVienSerializer(NhanVien.objects.all(), many=True).data)
+        ngay_hom_nay = services.ngay_hom_nay_viet_nam()
+        hien_chuyen_qua = request.query_params.get("all") == "1"
+        assignments = PhanCong.objects.select_related(
+            "lich_khoi_hanh__tour"
+        ).order_by("lich_khoi_hanh__ngay_khoi_hanh", "ma_phan_cong")
+        if not hien_chuyen_qua:
+            assignments = assignments.filter(
+                lich_khoi_hanh__ngay_ket_thuc__gte=ngay_hom_nay
+            )
+        staff = NhanVien.objects.annotate(
+            so_chuyen_sap_toi=Count(
+                "phan_cong",
+                filter=Q(phan_cong__lich_khoi_hanh__ngay_ket_thuc__gte=ngay_hom_nay),
+                distinct=True,
+            )
+        ).order_by("ten_nv", "ma_nv").prefetch_related(
+            Prefetch("phan_cong", queryset=assignments, to_attr="phan_cong_hien_thi")
+        )
+        return Response(NhanVienSerializer(staff, many=True).data)
 
     def post(self, request):
         s = NhanVienSerializer(data=request.data)
@@ -176,9 +195,7 @@ class MaGiamGiaListCreateView(generics.ListCreateAPIView):
             with transaction.atomic():
                 serializer.save()
         except IntegrityError as error:
-            raise exceptions.ValidationError(
-                {"ma": ["Mã giảm giá này đã tồn tại."]}
-            ) from error
+            raise _loi_luu_ma_giam_gia(error) from error
 
 
 class MaGiamGiaDetailView(generics.RetrieveUpdateAPIView):
@@ -193,9 +210,28 @@ class MaGiamGiaDetailView(generics.RetrieveUpdateAPIView):
             with transaction.atomic():
                 serializer.save()
         except IntegrityError as error:
-            raise exceptions.ValidationError(
-                {"ma": ["Mã giảm giá này đã tồn tại."]}
-            ) from error
+            raise _loi_luu_ma_giam_gia(error) from error
+
+
+class MaGiamGiaOrdersView(APIView):
+    authentication_classes = [TokenTaiKhoan]
+    permission_classes = [DaDangNhap, LaQuanTri]
+
+    def get(self, request, pk):
+        coupon = generics.get_object_or_404(MaGiamGia, pk=pk)
+        orders = coupon.don_dat.select_related("tai_khoan").order_by(
+            "-ngay_dat", "-ma_don"
+        )
+        return Response(DonDatTourMaGiamGiaSerializer(orders, many=True).data)
+
+
+def _loi_luu_ma_giam_gia(error):
+    message = str(error).lower()
+    if "ma_giam_gia_ma_key" in message or "unique" in message:
+        return exceptions.ValidationError({"ma": ["Mã giảm giá này đã tồn tại."]})
+    return exceptions.ValidationError(
+        {"detail": ["Dữ liệu mã giảm giá không hợp lệ."]}
+    )
 
 
 class NhomTuoiView(APIView):
