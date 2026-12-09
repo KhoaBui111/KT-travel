@@ -60,7 +60,7 @@ class TourViewSet(viewsets.ModelViewSet):
         qs = super().get_queryset().annotate(
             diem_tb=Avg("lich_khoi_hanh__don_dat__danh_gia__so_sao"),
             so_danh_gia=Count("lich_khoi_hanh__don_dat__danh_gia", distinct=True),
-        )
+        ).order_by("-ngay_tao", "-ma_tour")
         user = self.request.user
         if user.is_authenticated:
             favorites = TourYeuThich.objects.filter(tour_id=OuterRef("pk"), tai_khoan=user)

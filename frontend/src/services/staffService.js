@@ -94,7 +94,8 @@ async function requestRaw(path, { method = 'GET', body } = {}) {
 }
 
 /** Danh sách nhân viên (GET /api/staff/) */
-export const getStaffList = async () => toList(await request('/staff/'));
+export const getStaffList = async (includePast = false) =>
+  toList(await request(includePast ? '/staff/?all=1' : '/staff/'));
 
 /** Thêm nhân viên mới (POST /api/staff/) */
 export const createStaff = ({ ten_nv, so_dien_thoai }) =>

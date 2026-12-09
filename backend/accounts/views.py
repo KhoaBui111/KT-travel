@@ -206,7 +206,7 @@ class QuanLyTaiKhoanMixin:
     serializer_class = QuanLyTaiKhoanSerializer
 
     def get_queryset(self):
-        return TaiKhoan.objects.annotate(so_don=Count("don_dat"))
+        return TaiKhoan.objects.annotate(so_don=Count("don_dat")).order_by("ma_tk")
 
 
 class DanhSachTaiKhoanView(QuanLyTaiKhoanMixin, generics.ListAPIView):

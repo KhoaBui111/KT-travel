@@ -157,3 +157,4 @@ export const createCoupon = (coupon) =>
   adminRequest('/coupons/', { method: 'POST', body: coupon });
 export const updateCoupon = (id, coupon) =>
   adminRequest(`/coupons/${id}/`, { method: 'PATCH', body: coupon });
+export const getCouponOrders = (id) => adminRequest(`/coupons/${id}/orders/`);

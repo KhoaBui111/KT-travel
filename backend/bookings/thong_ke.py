@@ -81,7 +81,7 @@ def thong_ke(tu, den):
          "tien_thu": int(d["tien"]), "so_don": d["so_don"]}
         for d in tt.values("don__lich_khoi_hanh__tour", "don__lich_khoi_hanh__tour__ten_tour")
         .annotate(tien=Sum("so_tien"), so_don=Count("don", distinct=True))
-        .order_by("-tien")[:5]
+        .order_by("-tien", "don__lich_khoi_hanh__tour")[:5]
     ]
 
     theo_phuong_thuc = {
