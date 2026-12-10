@@ -26,6 +26,9 @@ const Header = ({ isLoggedIn, onLogout }) => {
   );
   const [userName, setUserName] = useState(localStorage.getItem('userName') || '');
   const [userRole, setUserRole] = useState(localStorage.getItem('userRole') || '');
+  const [usingTemporaryPassword, setUsingTemporaryPassword] = useState(
+    localStorage.getItem('dungMkTam') === 'true'
+  );
   const [activeDrop, setActiveDrop] = useState(null); // 'domestic' | 'international' | 'user' | 'notifications' | null
   const [showSearch, setShowSearch] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState('');
@@ -55,6 +58,7 @@ const Header = ({ isLoggedIn, onLogout }) => {
       setLoggedIn(localStorage.getItem('isLoggedIn') === 'true');
       setUserName(localStorage.getItem('userName') || '');
       setUserRole(localStorage.getItem('userRole') || '');
+      setUsingTemporaryPassword(localStorage.getItem('dungMkTam') === 'true');
     };
 
     const onAuth = () => { updateAuth(); loadNotifications(); };
@@ -162,6 +166,14 @@ const Header = ({ isLoggedIn, onLogout }) => {
 
   return (
     <>
+      {loggedIn && usingTemporaryPassword && (
+        <div className="temporary-password-banner" role="status">
+          <span>Bạn đang dùng mật khẩu do quản trị viên cấp. Nên đổi mật khẩu mới.</span>
+          <button type="button" onClick={() => setShowChangePassword(true)}>
+            Đổi mật khẩu
+          </button>
+        </div>
+      )}
       {/* Overlay để đóng dropdown khi click ra ngoài */}
       {activeDrop && <div className="header-overlay" onClick={closeAll} />}
       

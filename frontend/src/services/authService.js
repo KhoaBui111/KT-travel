@@ -66,11 +66,7 @@ export const register = ({ email, matKhau, hoTen, soDienThoai }) =>
     so_dien_thoai: soDienThoai || null,
   });
 
-export const requestPasswordReset = (email) =>
-  request('/auth/password-reset/', { email });
-
-export const confirmPasswordReset = (token, matKhauMoi) =>
-  request('/auth/password-reset/confirm/', { token, mat_khau_moi: matKhauMoi });
+export const requestPasswordReset = (data) => request('/auth/password-reset/', data);
 
 // Đăng nhập: lưu token + thông tin hiển thị vào localStorage
 // (giữ các key cũ isLoggedIn/userName/userRole để Header, Sidebar... chạy như trước)
@@ -95,21 +91,25 @@ function luuDangNhap(token, tk) {
   localStorage.setItem('userEmail', tk.email);
   localStorage.setItem('userName', tk.ho_ten);
   localStorage.setItem('userRole', role);
+  localStorage.setItem('dungMkTam', String(Boolean(tk.dung_mk_tam)));
   window.dispatchEvent(new Event('authChange'));
   return { ...tk, role };
 }
 
 // Đổi mật khẩu của tài khoản đang đăng nhập (cần token)
-export function changePassword(matKhauCu, matKhauMoi) {
+export async function changePassword(matKhauCu, matKhauMoi) {
   const token = localStorage.getItem('authToken');
   if (!token) {
     return Promise.reject(new Error('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.'));
   }
-  return request(
+  const result = await request(
     '/auth/change-password/',
     { mat_khau_cu: matKhauCu, mat_khau_moi: matKhauMoi },
     token
   );
+  localStorage.setItem('dungMkTam', 'false');
+  window.dispatchEvent(new Event('authChange'));
+  return result;
 }
 
 // ----- Quản trị viên quản lý tài khoản (cần token QUAN_TRI) -----
@@ -142,11 +142,24 @@ export const updateUser = (id, thayDoi) =>
   adminRequest(`/auth/users/${id}/`, { method: 'PATCH', body: thayDoi });
 
 // Cấp mật khẩu tạm -> { mat_khau_tam } (chỉ hiện 1 lần, CSDL chỉ lưu bản băm)
-export const resetUserPassword = (id) =>
-  adminRequest(`/auth/users/${id}/reset-password/`, { method: 'POST' });
+export const resetUserPassword = (id, payload = {}) =>
+  adminRequest(`/auth/users/${id}/reset-password/`, { method: 'POST', body: payload });
+
+export const listPasswordRequests = (status = 'CHO_XU_LY') =>
+  adminRequest(`/auth/password-requests/?trang_thai=${encodeURIComponent(status)}`);
+
+export const rejectPasswordRequest = (id, ghiChu = '') =>
+  adminRequest(`/auth/password-requests/${id}/reject/`, {
+    method: 'POST', body: { ghi_chu_admin: ghiChu },
+  });
 
 // Thông tin tài khoản đang đăng nhập: { ma_tk, email, ho_ten, so_dien_thoai, vai_tro, ... }
-export const getMe = () => adminRequest('/auth/me/');
+export async function getMe() {
+  const account = await adminRequest('/auth/me/');
+  localStorage.setItem('dungMkTam', String(Boolean(account.dung_mk_tam)));
+  window.dispatchEvent(new Event('authChange'));
+  return account;
+}
 
 // Khách tự huỷ tài khoản. xacNhan = mật khẩu (tài khoản Google chưa có mật khẩu: email)
 export const deleteMyAccount = (xacNhan) =>

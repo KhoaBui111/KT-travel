@@ -2,7 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { FaCrown, FaUser, FaLock } from 'react-icons/fa';
 import { FiSearch } from 'react-icons/fi';
 import Sidebar from '../common/Sidebar';
-import { listUsers, updateUser, resetUserPassword } from '../../services/authService';
+import {
+  listPasswordRequests,
+  listUsers,
+  rejectPasswordRequest,
+  resetUserPassword,
+  updateUser,
+} from '../../services/authService';
 import { notify, confirmDialog, promptDialog } from '../common/feedback';
 import './PermissionPage.css';
 
@@ -16,10 +22,23 @@ import './PermissionPage.css';
  */
 const PermissionPage = () => {
   const [ds, setDs] = useState(null);
+  const [passwordRequests, setPasswordRequests] = useState([]);
+  const [requestError, setRequestError] = useState('');
   const [error, setError] = useState('');
   const [loc, setLoc] = useState({ q: '', vai_tro: '', trang_thai: '' });
   const [dangXuLy, setDangXuLy] = useState(null); // ma_tk đang xử lý
   const emailCuaToi = (localStorage.getItem('userEmail') || '').toLowerCase();
+
+  const loadPasswordRequests = () => {
+    setRequestError('');
+    return listPasswordRequests()
+      .then(setPasswordRequests)
+      .catch((err) => setRequestError(err.message));
+  };
+
+  useEffect(() => {
+    loadPasswordRequests();
+  }, []);
 
   useEffect(() => {
     const hen = setTimeout(() => {
@@ -74,22 +93,43 @@ const PermissionPage = () => {
     );
   };
 
-  const handleReset = async (tk) => {
-    const ok = await confirmDialog({
-      title: 'Cấp mật khẩu tạm?',
-      message: `Cấp mật khẩu tạm mới cho ${tk.email}? Mật khẩu cũ sẽ không dùng được nữa.`,
+  const handleReset = async (tk, requestId = null) => {
+    const chosenPassword = await promptDialog({
+      title: `Cấp mật khẩu tạm cho ${tk.email}`,
+      message: 'Mật khẩu mới (để trống = tạo ngẫu nhiên). Mật khẩu cũ sẽ không dùng được nữa.',
+      placeholder: 'Để trống để tạo ngẫu nhiên',
       confirmText: 'Cấp mật khẩu',
     });
-    if (!ok) return;
+    if (chosenPassword === null) return;
     setDangXuLy(tk.ma_tk);
     try {
-      const { mat_khau_tam: mk } = await resetUserPassword(tk.ma_tk);
-      // Chỉ hiện 1 lần, không lưu ở đâu cả. Admin báo riêng cho khách rồi khách tự đổi mật khẩu.
+      const payload = chosenPassword ? { mat_khau_moi: chosenPassword } : {};
+      const { mat_khau_tam: mk } = await resetUserPassword(tk.ma_tk, payload);
+      notify.success('Đã cấp – nhớ gọi cho khách');
       await promptDialog({
         title: `Mật khẩu tạm của ${tk.email}`,
-        message: 'Chỉ hiện 1 lần, hãy sao chép và báo riêng cho khách:',
+        message: 'Đã cấp – nhớ gọi cho khách. Mật khẩu này chỉ hiện một lần:',
         defaultValue: mk,
       });
+      if (requestId) await loadPasswordRequests();
+    } catch (err) {
+      notify.error(err.message);
+    } finally {
+      setDangXuLy(null);
+    }
+  };
+
+  const handleRejectRequest = async (row) => {
+    const ghiChu = await promptDialog({
+      title: 'Từ chối yêu cầu',
+      message: `Từ chối yêu cầu của ${row.email}? Có thể nhập ghi chú cho quản trị viên:`,
+      placeholder: 'Ghi chú (không bắt buộc)',
+    });
+    if (ghiChu === null) return;
+    setDangXuLy(`request-${row.ma_yeu_cau}`);
+    try {
+      await rejectPasswordRequest(row.ma_yeu_cau, ghiChu);
+      await loadPasswordRequests();
     } catch (err) {
       notify.error(err.message);
     } finally {
@@ -104,6 +144,67 @@ const PermissionPage = () => {
         <div className="permission-header-row">
           <h2 className="admin-page-title">Quản lý Tài khoản</h2>
         </div>
+
+        <section className="password-requests-section">
+          <h3>Yêu cầu cấp lại MK ({passwordRequests.length})</h3>
+          {requestError && <p className="password-request-error">{requestError}</p>}
+          <div className="permission-table-wrapper">
+            <table className="permission-table password-requests-table">
+              <thead>
+                <tr>
+                  <th>Thời gian</th><th>Email</th><th>Họ tên</th><th>SĐT</th>
+                  <th>Lý do</th><th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {passwordRequests.length === 0 && (
+                  <tr><td colSpan={6} className="password-request-empty">
+                    Không có yêu cầu đang chờ.
+                  </td></tr>
+                )}
+                {passwordRequests.map((row) => (
+                  <tr key={row.ma_yeu_cau}>
+                    <td>{new Date(row.ngay_tao).toLocaleString('vi-VN')}</td>
+                    <td>{row.email}</td>
+                    <td>
+                      {row.ho_ten}
+                      {row.co_tai_khoan ? (
+                        <small>
+                          {row.khop_ho_ten ? '✅' : '❌'} vs {row.ho_ten_tai_khoan}
+                          {' · '}#{row.ma_tk} · {row.trang_thai_tai_khoan}
+                        </small>
+                      ) : <small>❌ Không có tài khoản khớp</small>}
+                    </td>
+                    <td>
+                      {row.so_dien_thoai} {row.co_tai_khoan && (
+                        <small>{row.khop_sdt ? '✅' : '❌'} vs {row.so_dien_thoai_tai_khoan || '—'}</small>
+                      )}
+                    </td>
+                    <td>{row.ly_do}</td>
+                    <td className="permission-actions">
+                      <button
+                        className="btn-perm btn-password"
+                        disabled={!row.ma_tk || dangXuLy !== null}
+                        onClick={() => handleReset(
+                          { ma_tk: row.ma_tk, email: row.email }, row.ma_yeu_cau
+                        )}
+                      >
+                        Cấp MK tạm
+                      </button>
+                      <button
+                        className="btn-perm btn-lock"
+                        disabled={dangXuLy !== null}
+                        onClick={() => handleRejectRequest(row)}
+                      >
+                        Từ chối
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
 
         {/* Tìm kiếm + lọc */}
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16, alignItems: 'center' }}>
