@@ -88,6 +88,21 @@ class TourAPITest(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
 
     # ---------- thêm / sửa ----------
+    def test_lich_trinh_khong_vuot_so_ngay_tour(self):
+        res = self.client.patch(
+            f"{self.url}{self.tour.pk}/",
+            {"itinerary": [{"day": 1, "title": "N1"}, {"day": 9, "title": "N9"}]},
+            format="json", **self.admin,
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("itinerary", res.data)
+        ok = self.client.patch(
+            f"{self.url}{self.tour.pk}/",
+            {"duration": "9 ngày 8 đêm", "itinerary": [{"day": 9, "title": "N9"}]},
+            format="json", **self.admin,
+        )
+        self.assertEqual(ok.status_code, status.HTTP_200_OK, ok.data)
+
     def test_admin_them_tour_kem_diem_tap_trung_cho_dot_moi(self):
         data = {
             "name": "Hà Giang mới", "price": 3_990_000, "duration": "4 ngày 3 đêm",

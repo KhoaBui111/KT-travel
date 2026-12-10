@@ -180,10 +180,12 @@
 
 /* Action buttons chung */
 .permission-actions {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  align-items: center;
+  /* giữ td là ô bảng (display:flex làm lệch viền hàng) */
+  vertical-align: middle;
+}
+
+.permission-actions > * {
+  margin: 3px 6px 3px 0;
 }
 
 .btn-perm {
@@ -248,9 +250,9 @@
 
 /* ===== RESPONSIVE ===== */
 @media (max-width: 768px) {
-  .permission-actions {
-    flex-direction: column;
-    gap: 4px;
+  .permission-actions > * {
+    display: flex;
+    width: max-content;
   }
 
   .btn-perm {

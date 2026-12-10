@@ -6,7 +6,7 @@ from django.contrib.auth.hashers import is_password_usable, make_password
 from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
-from rest_framework import generics, permissions, status
+from rest_framework import exceptions, generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
@@ -63,6 +63,12 @@ class PasswordResetView(APIView):
     authentication_classes = []
     permission_classes = [permissions.AllowAny]
     throttle_classes = [PasswordResetThrottle]
+
+    def throttled(self, request, wait):
+        phut = max(1, int((wait or 60) + 59) // 60)
+        raise exceptions.Throttled(
+            detail=f"Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau khoảng {phut} phút."
+        )
     detail = (
         "Đã gửi yêu cầu. Quản trị viên sẽ kiểm tra và liên hệ với bạn qua số điện thoại."
     )

@@ -129,9 +129,12 @@
 
 /* Action buttons */
 .customer-actions-cell {
-  display: flex;
-  gap: 8px;
-  align-items: center;
+  /* giữ td là ô bảng (display:flex làm lệch viền hàng) */
+  vertical-align: middle;
+}
+
+.customer-actions-cell > * {
+  margin: 3px 6px 3px 0;
 }
 
 .btn-delete {
@@ -194,9 +197,9 @@
 }
 
 @media (max-width: 480px) {
-  .customer-actions-cell {
-    flex-direction: column;
-    gap: 4px;
+  .customer-actions-cell > * {
+    display: flex;
+    width: max-content;
   }
 
   .btn-delete,
