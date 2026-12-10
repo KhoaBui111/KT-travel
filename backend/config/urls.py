@@ -3,6 +3,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from bookings.views import (
+    MaGiamGiaDangCoView,
     MaGiamGiaDetailView,
     MaGiamGiaListCreateView,
     MaGiamGiaOrdersView,
@@ -19,6 +20,7 @@ urlpatterns = [
     path("api/auth/", include("accounts.urls")),
     path("api/bookings/", include("bookings.urls")),
     path("api/coupons/", MaGiamGiaListCreateView.as_view(), name="coupons"),
+    path("api/coupons/available/", MaGiamGiaDangCoView.as_view(), name="coupons-available"),
     path(
         "api/coupons/<int:pk>/orders/",
         MaGiamGiaOrdersView.as_view(),

@@ -62,6 +62,9 @@ export const createBooking = (payload) =>
   request('/bookings/', { method: 'POST', body: payload });
 
 // Đơn của tôi (admin: mọi đơn). Lọc: { trang_thai, q } -> /bookings/?trang_thai=..&q=..
+// Mã giảm giá khách đang dùng được (còn hạn, còn lượt, chưa dùng)
+export const getAvailableCoupons = () => request('/coupons/available/');
+
 export const getMyBookings = (loc = {}) => {
   const qs = new URLSearchParams(
     Object.entries(loc).filter(([, v]) => v !== undefined && v !== null && v !== '')

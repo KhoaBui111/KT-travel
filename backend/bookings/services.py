@@ -218,6 +218,28 @@ def dat_tour(tai_khoan, data):
     return don
 
 
+def ma_giam_gia_dang_co(tai_khoan=None):
+    """Các mã khách đang dùng được: hoạt động, còn hạn (theo ngày VN), còn lượt,
+    và tài khoản này chưa dùng (cùng điều kiện với tinh_tien_giam)."""
+    hom_nay = ngay_hom_nay_viet_nam()
+    qs = MaGiamGia.objects.filter(
+        trang_thai=MaGiamGia.TrangThai.HOAT_DONG,
+        ngay_bat_dau__lte=hom_nay,
+        ngay_ket_thuc__gte=hom_nay,
+    ).filter(
+        Q(so_luot_toi_da__isnull=True) | Q(so_luot_da_dung__lt=F("so_luot_toi_da"))
+    )
+    if tai_khoan is not None:
+        da_dung = DonDatTour.objects.filter(
+            tai_khoan=tai_khoan, ma_giam_gia__isnull=False
+        ).filter(
+            ~Q(trang_thai=DonDatTour.TrangThai.DA_HUY)
+            | Q(thanh_toan__trang_thai=ThanhToan.TrangThai.THANH_CONG)
+        ).values("ma_giam_gia_id")
+        qs = qs.exclude(pk__in=da_dung)
+    return qs.order_by("ngay_ket_thuc", "ma")
+
+
 def tinh_tien_giam(ma, tong_tien, tai_khoan=None, ma_giam_gia=None):
     """Validate a coupon and calculate a whole-VND discount."""
     code = (ma or "").strip().upper()

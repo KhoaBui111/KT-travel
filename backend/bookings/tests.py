@@ -99,6 +99,25 @@ class DatTourAPITest(DatTourBase):
         data.update(overrides)
         return MaGiamGia.objects.create(**data)
 
+    def test_khach_xem_danh_sach_ma_dang_dung_duoc(self):
+        hom_nay = services.ngay_hom_nay_viet_nam()
+        self.tao_ma(ma="DUNGDUOC")
+        self.tao_ma(ma="TAMDUNG", trang_thai=MaGiamGia.TrangThai.TAM_DUNG)
+        self.tao_ma(ma="HETHAN", ngay_bat_dau=hom_nay - timedelta(days=9),
+                    ngay_ket_thuc=hom_nay - timedelta(days=1))
+        self.tao_ma(ma="HETLUOT", so_luot_toi_da=1, so_luot_da_dung=1)
+        da_dung = self.tao_ma(ma="DADUNG")
+        res = self.client.post(self.url, self.du_lieu(30, ma_giam_gia="DADUNG"),
+                               format="json", **self.auth)
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+
+        ds = self.client.get("/api/coupons/available/", **self.auth)
+        self.assertEqual(ds.status_code, status.HTTP_200_OK)
+        self.assertEqual([m["ma"] for m in ds.data], ["DUNGDUOC"])
+        self.assertNotIn("so_luot_da_dung", ds.data[0])
+        self.assertEqual(self.client.get("/api/coupons/available/").status_code, 401)
+        self.assertTrue(MaGiamGia.objects.filter(pk=da_dung.pk).exists())
+
     def test_coupon_discount_quote_and_booking_count(self):
         self.tao_ma(giam_toi_da=100_000)
         body = self.du_lieu(30, ma_giam_gia="save10")

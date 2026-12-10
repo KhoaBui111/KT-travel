@@ -280,6 +280,14 @@ class DonDatTourMaGiamGiaSerializer(serializers.ModelSerializer):
         fields = ["ma_don", "email_khach", "ngay_dat", "so_tien_giam"]
 
 
+class MaGiamGiaCongKhaiSerializer(serializers.ModelSerializer):
+    """Thông tin mã cho khách xem (không lộ số lượt đã dùng, trạng thái nội bộ)."""
+
+    class Meta:
+        model = MaGiamGia
+        fields = ["ma", "loai", "gia_tri", "giam_toi_da", "don_toi_thieu", "ngay_ket_thuc"]
+
+
 class HuyDonSerializer(serializers.Serializer):
     ly_do = serializers.CharField(max_length=500, required=False, allow_blank=True)
 
