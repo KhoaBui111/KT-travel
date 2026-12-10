@@ -88,6 +88,9 @@ class PhanCongView(APIView):
         nv = generics.get_object_or_404(NhanVien, pk=s.validated_data["ma_nv"])
         if nv.trang_thai != NhanVien.TrangThai.DANG_LAM:
             return Response({"detail": "Không thể phân công nhân viên đã nghỉ việc."}, status=400)
+        loi_trung = _kiem_tra_trung_lich_hdv(nv, lkh, s.validated_data["vai_tro"])
+        if loi_trung:
+            return Response({"detail": loi_trung}, status=400)
         try:
             with transaction.atomic():
                 pc = PhanCong.objects.create(
@@ -103,6 +106,34 @@ class PhanCongView(APIView):
         pc = generics.get_object_or_404(PhanCong, pk=ma_phan_cong, lich_khoi_hanh_id=ma_lkh)
         pc.delete()
         return Response(status=204)
+
+
+def _kiem_tra_trung_lich_hdv(nv, lkh, vai_tro):
+    """Hướng dẫn viên đi theo đoàn nên không thể có 2 chuyến trùng ngày.
+    Chặn khi chuyến mới hoặc chuyến đang có của nhân viên là vai trò HDV.
+    Giám sát / điều hành làm ở văn phòng nên được theo dõi nhiều chuyến cùng lúc."""
+    HDV = PhanCong.VaiTro.HUONG_DAN_VIEN
+    trung = (
+        PhanCong.objects.filter(
+            nhan_vien=nv,
+            lich_khoi_hanh__ngay_khoi_hanh__lte=lkh.ngay_ket_thuc,
+            lich_khoi_hanh__ngay_ket_thuc__gte=lkh.ngay_khoi_hanh,
+        )
+        .exclude(lich_khoi_hanh=lkh)
+        .exclude(lich_khoi_hanh__trang_thai=LichKhoiHanh.TrangThai.DA_HUY)
+        .select_related("lich_khoi_hanh__tour")
+    )
+    if vai_tro != HDV:
+        trung = trung.filter(vai_tro=HDV)
+    pc = trung.order_by("lich_khoi_hanh__ngay_khoi_hanh").first()
+    if not pc:
+        return None
+    k = pc.lich_khoi_hanh
+    return (
+        f"{nv.ten_nv} đang là {pc.get_vai_tro_display().lower()} của tour "
+        f"\"{k.tour.ten_tour}\" ({k.ngay_khoi_hanh:%d/%m}–{k.ngay_ket_thuc:%d/%m/%Y}), "
+        "trùng ngày với chuyến này."
+    )
 
 
 class XacNhanHoanTienView(APIView):

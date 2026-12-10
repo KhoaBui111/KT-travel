@@ -1249,6 +1249,55 @@ class APIThongTinChuyenDiTest(DatTourBase):
         services.huy_don(don_id, "Đổi kế hoạch")
         return don_id
 
+    def test_hdv_khong_duoc_phan_cong_hai_chuyen_trung_ngay(self):
+        nv = NhanVien.objects.create(ten_nv="HDV Một", so_dien_thoai="0907111222")
+        tour2 = Tour.objects.create(
+            ten_tour="Sa Pa 3N2Đ", gia_co_ban=2_000_000, so_ngay=3, so_dem=2,
+            diem_khoi_hanh="Hà Nội", diem_den="Sa Pa",
+        )
+        def chuyen(cach_ngay):  # noqa: E306
+            di = self.ngay_di + timedelta(days=cach_ngay)
+            return LichKhoiHanh.objects.create(
+                tour=tour2, ngay_khoi_hanh=di, ngay_ket_thuc=di + timedelta(days=2),
+                gia_nguoi_lon=2_000_000, tong_so_cho=5,
+            )
+        trung, sat_ngay, khong_trung = chuyen(1), chuyen(2), chuyen(3)
+
+        def gan(lkh, vai_tro):
+            return self.client.post(
+                f"/api/tours/departures/{lkh.ma_lkh}/staff/",
+                {"ma_nv": nv.ma_nv, "vai_tro": vai_tro}, format="json", **self.admin_auth,
+            )
+
+        self.assertEqual(gan(self.lkh, "HUONG_DAN_VIEN").status_code, 201)
+        bi_chan = gan(trung, "HUONG_DAN_VIEN")
+        self.assertEqual(bi_chan.status_code, 400)
+        self.assertIn("trùng ngày", bi_chan.data["detail"])
+        self.assertIn("Đà Lạt 3N2Đ", bi_chan.data["detail"])
+        # ngày về của chuyến cũ = ngày đi của chuyến mới -> vẫn trùng
+        self.assertEqual(gan(sat_ngay, "HUONG_DAN_VIEN").status_code, 400)
+        # đang đi làm HDV thì cũng không giám sát chuyến khác cùng lúc
+        self.assertEqual(gan(trung, "GIAM_SAT").status_code, 400)
+        self.assertEqual(gan(khong_trung, "HUONG_DAN_VIEN").status_code, 201)
+
+        gs = NhanVien.objects.create(ten_nv="Giám sát", so_dien_thoai="0907333444")
+        for lkh in (self.lkh, trung):
+            r = self.client.post(
+                f"/api/tours/departures/{lkh.ma_lkh}/staff/",
+                {"ma_nv": gs.ma_nv, "vai_tro": "GIAM_SAT"}, format="json", **self.admin_auth,
+            )
+            self.assertEqual(r.status_code, 201, r.data)
+
+        trung.trang_thai = LichKhoiHanh.TrangThai.DA_HUY
+        trung.save(update_fields=["trang_thai"])
+        nv2 = NhanVien.objects.create(ten_nv="HDV Hai", so_dien_thoai="0907555666")
+        PhanCong.objects.create(lich_khoi_hanh=trung, nhan_vien=nv2, vai_tro="HUONG_DAN_VIEN")
+        ok = self.client.post(
+            f"/api/tours/departures/{self.lkh.ma_lkh}/staff/",
+            {"ma_nv": nv2.ma_nv, "vai_tro": "HUONG_DAN_VIEN"}, format="json", **self.admin_auth,
+        )
+        self.assertEqual(ok.status_code, 201, ok.data)  # chuyến đã huỷ không tính
+
     def test_admin_khong_tao_trung_sdt_nhan_vien(self):
         tao = lambda ten, sdt: self.client.post(  # noqa: E731
             "/api/staff/", {"ten_nv": ten, "so_dien_thoai": sdt},
