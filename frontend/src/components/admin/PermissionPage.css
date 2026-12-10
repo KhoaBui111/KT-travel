@@ -12,6 +12,35 @@
   gap: 16px;
 }
 
+.password-requests-section {
+  margin-bottom: 24px;
+}
+
+.password-requests-section h3 {
+  margin: 0 0 12px;
+  color: var(--dark-navy);
+}
+
+.password-requests-table {
+  min-width: 900px;
+}
+
+.password-requests-table small {
+  display: block;
+  margin-top: 4px;
+  color: #64748b;
+}
+
+.password-request-empty {
+  padding: 22px !important;
+  text-align: center;
+  color: #64748b !important;
+}
+
+.password-request-error {
+  color: var(--red);
+}
+
 .admin-page-title {
   font-size: 28px;
   font-weight: 700;

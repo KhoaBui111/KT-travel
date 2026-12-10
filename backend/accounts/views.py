@@ -1,4 +1,3 @@
-import logging
 import secrets
 import string
 
@@ -6,28 +5,27 @@ from django.conf import settings
 from django.contrib.auth.hashers import is_password_usable, make_password
 from django.db import transaction
 from django.db.models import Count, Q
-from rest_framework import generics, permissions, serializers, status
+from django.utils import timezone
+from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
 from .authentication import DaDangNhap, LaQuanTri, TokenTaiKhoan
-from .email_logging import log_email_failure
-from .models import TaiKhoan
-from .password_reset import doc_token_dat_lai, gui_email_dat_lai, tao_token_dat_lai
+from .models import TaiKhoan, YeuCauMatKhau
 from .serializers import (
     DangKySerializer,
     DangNhapGoogleSerializer,
     DangNhapSerializer,
     DoiMatKhauSerializer,
+    MatKhauMoiAdminSerializer,
     QuanLyTaiKhoanSerializer,
     ThongTinTaiKhoanSerializer,
-    XacNhanDatLaiMatKhauSerializer,
-    YeuCauDatLaiMatKhauSerializer,
+    TuChoiYeuCauMatKhauSerializer,
+    YeuCauMatKhauAdminSerializer,
+    YeuCauMatKhauSerializer,
 )
-from .token import dau_van_tay_mat_khau, tao_token
-
-logger = logging.getLogger(__name__)
+from .token import tao_token
 
 
 class DangKyView(generics.CreateAPIView):
@@ -65,59 +63,31 @@ class PasswordResetView(APIView):
     authentication_classes = []
     permission_classes = [permissions.AllowAny]
     throttle_classes = [PasswordResetThrottle]
-    detail = "Nếu email có trong hệ thống, bạn sẽ nhận được thư hướng dẫn trong vài phút."
+    detail = (
+        "Đã gửi yêu cầu. Quản trị viên sẽ kiểm tra và liên hệ với bạn qua số điện thoại."
+    )
 
     def post(self, request):
-        serializer = YeuCauDatLaiMatKhauSerializer(data=request.data)
+        serializer = YeuCauMatKhauSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        email = serializer.validated_data["email"].strip().lower()
-        tai_khoan = TaiKhoan.objects.filter(
-            email__iexact=email,
-            trang_thai=TaiKhoan.TrangThai.HOAT_DONG,
-        ).first()
-        if tai_khoan:
-            token = None
-            try:
-                token = tao_token_dat_lai(tai_khoan)
-                gui_email_dat_lai(tai_khoan, token)
-            except Exception as error:
-                log_email_failure(
-                    logger,
-                    "Password reset email failed",
-                    error,
-                    sensitive_values=(token,) if token else (),
-                )
+        data = serializer.validated_data
+        tai_khoan = TaiKhoan.objects.filter(email__iexact=data["email"]).first()
+        with transaction.atomic():
+            request_row = YeuCauMatKhau.objects.filter(
+                email__iexact=data["email"],
+                trang_thai=YeuCauMatKhau.TrangThai.CHO_XU_LY,
+            ).first()
+            values = {
+                **data,
+                "tai_khoan": tai_khoan,
+            }
+            if request_row:
+                for field, value in values.items():
+                    setattr(request_row, field, value)
+                request_row.save(update_fields=list(values))
+            else:
+                YeuCauMatKhau.objects.create(**values)
         return Response({"detail": self.detail}, status=status.HTTP_200_OK)
-
-
-class PasswordResetConfirmView(APIView):
-    authentication_classes = []
-    permission_classes = [permissions.AllowAny]
-    loi_link = "Link đặt lại mật khẩu không hợp lệ hoặc đã hết hạn."
-
-    def post(self, request):
-        serializer = XacNhanDatLaiMatKhauSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        du_lieu = doc_token_dat_lai(serializer.validated_data["token"])
-        if not isinstance(du_lieu, dict) or not isinstance(du_lieu.get("ma_tk"), int):
-            return Response({"detail": self.loi_link}, status=status.HTTP_400_BAD_REQUEST)
-        tai_khoan = TaiKhoan.objects.filter(
-            pk=du_lieu["ma_tk"],
-            trang_thai=TaiKhoan.TrangThai.HOAT_DONG,
-        ).first()
-        if (
-            tai_khoan is None
-            or du_lieu.get("mat_khau_dau_van_tay")
-            != dau_van_tay_mat_khau(tai_khoan.mat_khau)
-        ):
-            return Response({"detail": self.loi_link}, status=status.HTTP_400_BAD_REQUEST)
-        try:
-            serializer.kiem_tra_mat_khau_moi()
-        except serializers.ValidationError as loi:
-            return Response(loi.detail, status=status.HTTP_400_BAD_REQUEST)
-        tai_khoan.set_mat_khau(serializer.validated_data["mat_khau_moi"])
-        tai_khoan.save(update_fields=["mat_khau"])
-        return Response({"detail": "Mật khẩu đã được đặt lại. Vui lòng đăng nhập lại."})
 
 
 # Tài khoản đã huỷ nhưng còn đơn cũ -> ẩn danh hoá với email dạng này (đuôi .invalid không bao
@@ -192,7 +162,8 @@ class DoiMatKhauView(APIView):
         serializer.is_valid(raise_exception=True)
         tai_khoan = request.user
         tai_khoan.set_mat_khau(serializer.validated_data["mat_khau_moi"])
-        tai_khoan.save(update_fields=["mat_khau"])
+        tai_khoan.dung_mk_tam = False
+        tai_khoan.save(update_fields=["mat_khau", "dung_mk_tam"])
         return Response({"detail": "Đổi mật khẩu thành công."})
 
 
@@ -254,12 +225,55 @@ class DatLaiMatKhauView(QuanLyTaiKhoanMixin, APIView):
     """POST /api/auth/users/<id>/reset-password/ (admin) -> cấp mật khẩu tạm, chỉ hiện 1 lần.
     Admin báo cho khách qua kênh riêng; khách đăng nhập rồi tự đổi mật khẩu."""
 
+    @transaction.atomic
     def post(self, request, pk):
         tk = generics.get_object_or_404(self.get_queryset(), pk=pk)
-        mk = tao_mat_khau_tam()
+        serializer = MatKhauMoiAdminSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        mk = serializer.validated_data.get("mat_khau_moi") or tao_mat_khau_tam()
         tk.set_mat_khau(mk)  # chỉ lưu bản băm vào CSDL
-        tk.save(update_fields=["mat_khau"])
+        tk.dung_mk_tam = True
+        tk.save(update_fields=["mat_khau", "dung_mk_tam"])
+        now = timezone.now()
+        tk.yeu_cau_mat_khau.filter(
+            trang_thai=YeuCauMatKhau.TrangThai.CHO_XU_LY
+        ).update(
+            trang_thai=YeuCauMatKhau.TrangThai.DA_XU_LY,
+            ngay_xu_ly=now,
+            nguoi_xu_ly=request.user,
+        )
         return Response({"mat_khau_tam": mk, "detail": f"Đã đặt lại mật khẩu cho {tk.email}."})
+
+
+class DanhSachYeuCauMatKhauView(QuanLyTaiKhoanMixin, generics.ListAPIView):
+    serializer_class = YeuCauMatKhauAdminSerializer
+
+    def get_queryset(self):
+        queryset = YeuCauMatKhau.objects.select_related("tai_khoan", "nguoi_xu_ly")
+        state = self.request.query_params.get(
+            "trang_thai", YeuCauMatKhau.TrangThai.CHO_XU_LY
+        )
+        return queryset.filter(trang_thai=state)
+
+
+class TuChoiYeuCauMatKhauView(QuanLyTaiKhoanMixin, APIView):
+    def post(self, request, pk):
+        row = generics.get_object_or_404(YeuCauMatKhau, pk=pk)
+        if row.trang_thai != YeuCauMatKhau.TrangThai.CHO_XU_LY:
+            return Response(
+                {"detail": "Yêu cầu này đã được xử lý."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        serializer = TuChoiYeuCauMatKhauSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        row.trang_thai = YeuCauMatKhau.TrangThai.TU_CHOI
+        row.ngay_xu_ly = timezone.now()
+        row.nguoi_xu_ly = request.user
+        row.ghi_chu_admin = serializer.validated_data.get("ghi_chu_admin", "")
+        row.save(update_fields=[
+            "trang_thai", "ngay_xu_ly", "nguoi_xu_ly", "ghi_chu_admin",
+        ])
+        return Response(YeuCauMatKhauAdminSerializer(row).data)
 
 
 # ---------------------------------------------------------------------------

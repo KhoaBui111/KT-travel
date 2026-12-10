@@ -5,7 +5,9 @@
        -> xoá phiên, nhớ lý do, đưa về trang Đăng nhập (trang đó hiện lý do cho người dùng)
    ============================================ */
 
-const KHOA_PHIEN = ['isLoggedIn', 'authToken', 'userEmail', 'userName', 'userRole'];
+const KHOA_PHIEN = [
+  'isLoggedIn', 'authToken', 'userEmail', 'userName', 'userRole', 'dungMkTam',
+];
 const KHOA_LY_DO = 'lyDoDangXuat'; // sessionStorage: lý do bị đăng xuất, LoginPage đọc rồi xoá
 
 export const xoaPhienDangNhap = () => {

@@ -1,8 +1,10 @@
+import unicodedata
+
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from .models import TaiKhoan
+from .models import TaiKhoan, YeuCauMatKhau
 
 
 class DangKySerializer(serializers.ModelSerializer):
@@ -73,7 +75,10 @@ class DangNhapSerializer(serializers.Serializer):
 class ThongTinTaiKhoanSerializer(serializers.ModelSerializer):
     class Meta:
         model = TaiKhoan
-        fields = ["ma_tk", "email", "ho_ten", "so_dien_thoai", "vai_tro", "trang_thai", "ngay_tao"]
+        fields = [
+            "ma_tk", "email", "ho_ten", "so_dien_thoai", "vai_tro", "trang_thai",
+            "dung_mk_tam", "ngay_tao",
+        ]
         read_only_fields = fields
 
 
@@ -98,21 +103,76 @@ class DoiMatKhauSerializer(serializers.Serializer):
         return attrs
 
 
-class YeuCauDatLaiMatKhauSerializer(serializers.Serializer):
-    email = serializers.CharField(max_length=254, trim_whitespace=True)
+class YeuCauMatKhauSerializer(serializers.Serializer):
+    email = serializers.EmailField(max_length=254)
+    ho_ten = serializers.CharField(max_length=100)
+    so_dien_thoai = serializers.CharField(max_length=15)
+    ly_do = serializers.CharField(max_length=500)
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+    def validate_ho_ten(self, value):
+        value = " ".join(value.split())
+        if not value:
+            raise serializers.ValidationError("Vui lòng nhập họ tên.")
+        return value
 
 
-class XacNhanDatLaiMatKhauSerializer(serializers.Serializer):
-    token = serializers.CharField(max_length=2048, write_only=True)
-    mat_khau_moi = serializers.CharField(min_length=8, max_length=128, write_only=True)
+class YeuCauMatKhauAdminSerializer(serializers.ModelSerializer):
+    ma_tk = serializers.IntegerField(source="tai_khoan.ma_tk", allow_null=True)
+    ho_ten_tai_khoan = serializers.CharField(
+        source="tai_khoan.ho_ten", allow_null=True
+    )
+    so_dien_thoai_tai_khoan = serializers.CharField(
+        source="tai_khoan.so_dien_thoai", allow_null=True
+    )
+    trang_thai_tai_khoan = serializers.CharField(
+        source="tai_khoan.trang_thai", allow_null=True
+    )
+    co_tai_khoan = serializers.SerializerMethodField()
+    khop_ho_ten = serializers.SerializerMethodField()
+    khop_sdt = serializers.SerializerMethodField()
 
-    def kiem_tra_mat_khau_moi(self):
-        try:
-            validate_password(self.validated_data["mat_khau_moi"])
-        except DjangoValidationError as loi:
-            raise serializers.ValidationError(
-                {"mat_khau_moi": list(loi.messages)}
-            ) from loi
+    class Meta:
+        model = YeuCauMatKhau
+        fields = [
+            "ma_yeu_cau", "tai_khoan", "ma_tk", "email", "ho_ten", "so_dien_thoai",
+            "ly_do", "trang_thai", "ngay_tao", "ngay_xu_ly", "nguoi_xu_ly",
+            "ghi_chu_admin", "ho_ten_tai_khoan", "so_dien_thoai_tai_khoan",
+            "trang_thai_tai_khoan", "co_tai_khoan", "khop_ho_ten", "khop_sdt",
+        ]
+
+    @staticmethod
+    def _ten_chuan(ten):
+        ten = unicodedata.normalize("NFKD", ten).casefold().replace("đ", "d")
+        return " ".join("".join(c for c in ten if not unicodedata.combining(c)).split())
+
+    def get_co_tai_khoan(self, obj):
+        return obj.tai_khoan_id is not None
+
+    def get_khop_ho_ten(self, obj):
+        return bool(
+            obj.tai_khoan_id
+            and self._ten_chuan(obj.ho_ten) == self._ten_chuan(obj.tai_khoan.ho_ten)
+        )
+
+    def get_khop_sdt(self, obj):
+        if not obj.tai_khoan_id:
+            return False
+        request_phone = "".join(c for c in obj.so_dien_thoai if c.isdigit())
+        account_phone = "".join(
+            c for c in (obj.tai_khoan.so_dien_thoai or "") if c.isdigit()
+        )
+        return bool(request_phone and account_phone and request_phone == account_phone)
+
+
+class TuChoiYeuCauMatKhauSerializer(serializers.Serializer):
+    ghi_chu_admin = serializers.CharField(max_length=500, required=False, allow_blank=True)
+
+
+class MatKhauMoiAdminSerializer(serializers.Serializer):
+    mat_khau_moi = serializers.CharField(min_length=4, max_length=128, required=False)
 
 
 class QuanLyTaiKhoanSerializer(serializers.ModelSerializer):

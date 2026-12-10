@@ -25,6 +25,7 @@ class TaiKhoan(models.Model):
         max_length=20, choices=TrangThai.choices, default=TrangThai.HOAT_DONG
     )
     ngay_tao = models.DateTimeField(auto_now_add=True)
+    dung_mk_tam = models.BooleanField(default=False)
 
     class Meta:
         db_table = "tai_khoan"  # trùng tên bảng trong schema.sql / ERD
@@ -51,3 +52,40 @@ class TaiKhoan(models.Model):
 
     def __str__(self):
         return self.email
+
+
+class YeuCauMatKhau(models.Model):
+    class TrangThai(models.TextChoices):
+        CHO_XU_LY = "CHO_XU_LY", "Chờ xử lý"
+        DA_XU_LY = "DA_XU_LY", "Đã xử lý"
+        TU_CHOI = "TU_CHOI", "Từ chối"
+
+    ma_yeu_cau = models.AutoField(primary_key=True)
+    tai_khoan = models.ForeignKey(
+        TaiKhoan,
+        on_delete=models.SET_NULL,
+        related_name="yeu_cau_mat_khau",
+        null=True,
+        blank=True,
+    )
+    email = models.EmailField(max_length=254)
+    ho_ten = models.CharField(max_length=100)
+    so_dien_thoai = models.CharField(max_length=15)
+    ly_do = models.CharField(max_length=500)
+    trang_thai = models.CharField(
+        max_length=12, choices=TrangThai.choices, default=TrangThai.CHO_XU_LY
+    )
+    ngay_tao = models.DateTimeField(auto_now_add=True)
+    ngay_xu_ly = models.DateTimeField(null=True, blank=True)
+    nguoi_xu_ly = models.ForeignKey(
+        TaiKhoan,
+        on_delete=models.SET_NULL,
+        related_name="yeu_cau_mat_khau_da_xu_ly",
+        null=True,
+        blank=True,
+    )
+    ghi_chu_admin = models.CharField(max_length=500, blank=True, default="")
+
+    class Meta:
+        db_table = "yeu_cau_mat_khau"
+        ordering = ["-ngay_tao", "-ma_yeu_cau"]
