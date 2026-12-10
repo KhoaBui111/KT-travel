@@ -107,6 +107,8 @@ export async function changePassword(matKhauCu, matKhauMoi) {
     { mat_khau_cu: matKhauCu, mat_khau_moi: matKhauMoi },
     token
   );
+  // Đổi mật khẩu làm token cũ hết hạn -> lưu token mới backend trả về để không bị đăng xuất
+  if (result && result.token) localStorage.setItem('authToken', result.token);
   localStorage.setItem('dungMkTam', 'false');
   window.dispatchEvent(new Event('authChange'));
   return result;

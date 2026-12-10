@@ -24,6 +24,7 @@ import './TourDetailPage.css';
  */
 const TourDetailPage = () => {
   const { id } = useParams();
+  const laQuanTri = localStorage.getItem('userRole') === 'admin';
   const navigate = useNavigate();
 
   // Lấy tour theo ID từ API
@@ -301,103 +302,127 @@ const TourDetailPage = () => {
               )}
             </div>
 
-            {/* Chọn số người */}
-            <div className="tour-people">
-              <h3 className="info-label">Số người</h3>
-              {/* Người lớn */}
-              <div className="people-row">
-                <div className="people-label">
-                  <span className="people-type">Người lớn</span>
-                  <span className="people-note">{formatCurrency(tour.price)}/người</span>
-                </div>
-                <div className="people-counter">
-                  <button
-                    className="counter-btn"
-                    onClick={giamNguoiLon}
-                    disabled={adults <= 1}
-                  >
-                    <FaMinus size={12} />
-                  </button>
-                  <span className="counter-value">{adults}</span>
-                  <button
-                    className="counter-btn"
-                    onClick={() => adjustCount(setAdults, adults, 1)}
-                    disabled={hetChoThem}
-                    title={hetChoThem ? 'Đã hết chỗ trống cho ngày này' : undefined}
-                  >
-                    <FaPlus size={12} />
-                  </button>
+            {laQuanTri ? (
+              <div className="admin-preview-box">
+                <p className="admin-preview-title">Chế độ xem của quản trị viên</p>
+                <p className="admin-preview-text">
+                  Đây là trang khách hàng nhìn thấy. Tài khoản quản trị không đặt tour, nên
+                  phần chọn số người và nút đặt tour được ẩn.
+                </p>
+                {departure && (
+                  <p className="admin-preview-text">
+                    Đợt {tour.dates[selectedDate]}: đã đặt{' '}
+                    <strong>{departure.seats_booked}/{departure.seats_total}</strong> chỗ.
+                  </p>
+                )}
+                <div className="admin-preview-actions">
+                  <Link to="/admin/tours" className="admin-preview-btn">← Quản lý Tour</Link>
+                  <Link to={`/admin/tours/edit/${tour.id}`} className="admin-preview-btn primary">
+                    Sửa tour
+                  </Link>
                 </div>
               </div>
-              {/* Trẻ em */}
-              <div className="people-row">
-                <div className="people-label">
-                  <span className="people-type">Trẻ em</span>
-                  <span className="people-note">{formatCurrency(tour.price * 0.75)}/người</span>
+            ) : (
+              <>
+              {/* Chọn số người */}
+              <div className="tour-people">
+                <h3 className="info-label">Số người</h3>
+                {/* Người lớn */}
+                <div className="people-row">
+                  <div className="people-label">
+                    <span className="people-type">Người lớn</span>
+                    <span className="people-note">{formatCurrency(tour.price)}/người</span>
+                  </div>
+                  <div className="people-counter">
+                    <button
+                      className="counter-btn"
+                      onClick={giamNguoiLon}
+                      disabled={adults <= 1}
+                    >
+                      <FaMinus size={12} />
+                    </button>
+                    <span className="counter-value">{adults}</span>
+                    <button
+                      className="counter-btn"
+                      onClick={() => adjustCount(setAdults, adults, 1)}
+                      disabled={hetChoThem}
+                      title={hetChoThem ? 'Đã hết chỗ trống cho ngày này' : undefined}
+                    >
+                      <FaPlus size={12} />
+                    </button>
+                  </div>
                 </div>
-                <div className="people-counter">
-                  <button
-                    className="counter-btn"
-                    onClick={() => adjustCount(setChildren, children, -1)}
-                    disabled={children <= 0}
-                  >
-                    <FaMinus size={12} />
-                  </button>
-                  <span className="counter-value">{children}</span>
-                  <button
-                    className="counter-btn"
-                    onClick={() => adjustCount(setChildren, children, 1)}
-                    disabled={hetChoThem}
-                    title={hetChoThem ? 'Đã hết chỗ trống cho ngày này' : undefined}
-                  >
-                    <FaPlus size={12} />
-                  </button>
+                {/* Trẻ em */}
+                <div className="people-row">
+                  <div className="people-label">
+                    <span className="people-type">Trẻ em</span>
+                    <span className="people-note">{formatCurrency(tour.price * 0.75)}/người</span>
+                  </div>
+                  <div className="people-counter">
+                    <button
+                      className="counter-btn"
+                      onClick={() => adjustCount(setChildren, children, -1)}
+                      disabled={children <= 0}
+                    >
+                      <FaMinus size={12} />
+                    </button>
+                    <span className="counter-value">{children}</span>
+                    <button
+                      className="counter-btn"
+                      onClick={() => adjustCount(setChildren, children, 1)}
+                      disabled={hetChoThem}
+                      title={hetChoThem ? 'Đã hết chỗ trống cho ngày này' : undefined}
+                    >
+                      <FaPlus size={12} />
+                    </button>
+                  </div>
+                </div>
+                {/* Em bé */}
+                <div className="people-row">
+                  <div className="people-label">
+                    <span className="people-type">Em bé</span>
+                    <span className="people-note">
+                      {infants >= adults ? 'Mỗi em bé cần 1 người lớn đi kèm' : 'Miễn phí'}
+                    </span>
+                  </div>
+                  <div className="people-counter">
+                    <button
+                      className="counter-btn"
+                      onClick={() => adjustCount(setInfants, infants, -1)}
+                      disabled={infants <= 0}
+                    >
+                      <FaMinus size={12} />
+                    </button>
+                    <span className="counter-value">{infants}</span>
+                    <button
+                      className="counter-btn"
+                      onClick={() => adjustCount(setInfants, infants, 1)}
+                      disabled={duEmBe}
+                      title={duEmBe ? 'Mỗi em bé cần 1 người lớn đi kèm' : undefined}
+                    >
+                      <FaPlus size={12} />
+                    </button>
+                  </div>
                 </div>
               </div>
-              {/* Em bé */}
-              <div className="people-row">
-                <div className="people-label">
-                  <span className="people-type">Em bé</span>
-                  <span className="people-note">
-                    {infants >= adults ? 'Mỗi em bé cần 1 người lớn đi kèm' : 'Miễn phí'}
-                  </span>
-                </div>
-                <div className="people-counter">
-                  <button
-                    className="counter-btn"
-                    onClick={() => adjustCount(setInfants, infants, -1)}
-                    disabled={infants <= 0}
-                  >
-                    <FaMinus size={12} />
-                  </button>
-                  <span className="counter-value">{infants}</span>
-                  <button
-                    className="counter-btn"
-                    onClick={() => adjustCount(setInfants, infants, 1)}
-                    disabled={duEmBe}
-                    title={duEmBe ? 'Mỗi em bé cần 1 người lớn đi kèm' : undefined}
-                  >
-                    <FaPlus size={12} />
-                  </button>
-                </div>
-              </div>
-            </div>
 
-            {/* Tổng cộng */}
-            <div className="tour-total">
-              <span className="total-label">Tổng cộng:</span>
-              <span className="total-value">{formatCurrency(totalPrice)}</span>
-            </div>
+              {/* Tổng cộng */}
+              <div className="tour-total">
+                <span className="total-label">Tổng cộng:</span>
+                <span className="total-value">{formatCurrency(totalPrice)}</span>
+              </div>
 
-            {/* Nút đặt tour */}
-            <button
-              className="booking-btn"
-              onClick={handleBooking}
-              disabled={khongDatDuoc}
-              style={khongDatDuoc ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
-            >
-              {!departure ? 'Chưa có lịch khởi hành' : khongDatDuoc ? 'Không đủ chỗ' : 'Đặt tour ngay'}
-            </button>
+              {/* Nút đặt tour */}
+              <button
+                className="booking-btn"
+                onClick={handleBooking}
+                disabled={khongDatDuoc}
+                style={khongDatDuoc ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
+              >
+                {!departure ? 'Chưa có lịch khởi hành' : khongDatDuoc ? 'Không đủ chỗ' : 'Đặt tour ngay'}
+              </button>
+              </>
+            )}
           </div>
         </div>
 

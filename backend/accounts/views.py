@@ -170,7 +170,9 @@ class DoiMatKhauView(APIView):
         tai_khoan.set_mat_khau(serializer.validated_data["mat_khau_moi"])
         tai_khoan.dung_mk_tam = False
         tai_khoan.save(update_fields=["mat_khau", "dung_mk_tam"])
-        return Response({"detail": "Đổi mật khẩu thành công."})
+        # Token cũ gắn "dấu vân tay" của mật khẩu cũ nên hết hiệu lực (các máy khác bị đăng xuất).
+        # Trả token mới để chính phiên đang đổi mật khẩu vẫn đăng nhập tiếp được.
+        return Response({"detail": "Đổi mật khẩu thành công.", "token": tao_token(tai_khoan)})
 
 
 # ---------------------------------------------------------------------------
