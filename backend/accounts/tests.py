@@ -334,6 +334,7 @@ class PasswordResetAPITest(APITestCase):
         limited = self.send_request("customer4@example.com")
 
         self.assertEqual(limited.status_code, 429)
+        self.assertIn("quá nhiều yêu cầu", str(limited.data["detail"]))
 
 
 class QuanLyTaiKhoanAPITest(APITestCase):

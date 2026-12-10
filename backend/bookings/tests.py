@@ -1249,6 +1249,22 @@ class APIThongTinChuyenDiTest(DatTourBase):
         services.huy_don(don_id, "Đổi kế hoạch")
         return don_id
 
+    def test_admin_khong_tao_trung_sdt_nhan_vien(self):
+        tao = lambda ten, sdt: self.client.post(  # noqa: E731
+            "/api/staff/", {"ten_nv": ten, "so_dien_thoai": sdt},
+            format="json", **self.admin_auth,
+        )
+        dau = tao("Nhân viên A", "0907000001")
+        trung = tao("Nhân viên B", "0907 000 001")
+        self.assertEqual(dau.status_code, status.HTTP_201_CREATED, dau.data)
+        self.assertEqual(trung.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("so_dien_thoai", trung.data)
+        sua = self.client.patch(
+            f"/api/staff/{dau.data['ma_nv']}/", {"so_dien_thoai": "0907000001"},
+            format="json", **self.admin_auth,
+        )
+        self.assertEqual(sua.status_code, status.HTTP_200_OK, sua.data)
+
     def test_khach_khong_duoc_quan_ly_nhan_vien_phan_cong_hoac_hoan_tien(self):
         staff = self.client.get("/api/staff/", **self.auth)
         create_staff = self.client.post(

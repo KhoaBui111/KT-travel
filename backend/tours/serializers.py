@@ -165,6 +165,18 @@ class TourSerializer(serializers.ModelSerializer):
             rows.append(row)
         return sorted(rows, key=lambda row: row["day"])
 
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        rows = attrs.get("itinerary")
+        if rows:
+            so_ngay = attrs["duration"][0] if "duration" in attrs else (
+                self.instance.so_ngay if self.instance else None
+            )
+            if so_ngay and rows[-1]["day"] > so_ngay:
+                loi = f"Tour chỉ có {so_ngay} ngày, lịch trình không được quá ngày {so_ngay}."
+                raise serializers.ValidationError({"itinerary": loi})
+        return attrs
+
     # ---------- đọc ra ----------
     def _lich_dang_mo(self, obj):
         return [lkh for lkh in obj.lich_khoi_hanh.all() if lkh.trang_thai != "DA_HUY"]

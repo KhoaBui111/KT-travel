@@ -309,6 +309,15 @@ class NhanVienSerializer(serializers.ModelSerializer):
     phan_cong = serializers.SerializerMethodField()
     so_chuyen_sap_toi = serializers.SerializerMethodField()
 
+    def validate_so_dien_thoai(self, value):
+        value = "".join(value.split())
+        trung = NhanVien.objects.filter(so_dien_thoai=value)
+        if self.instance:
+            trung = trung.exclude(pk=self.instance.pk)
+        if trung.exists():
+            raise serializers.ValidationError("Số điện thoại này đã có nhân viên khác dùng.")
+        return value
+
     def _phan_cong(self, obj):
         rows = getattr(obj, "phan_cong_hien_thi", None)
         if rows is not None:

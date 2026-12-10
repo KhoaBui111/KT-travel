@@ -154,9 +154,12 @@
 
 /* Action buttons */
 .tour-actions-cell {
-  display: flex;
-  gap: 8px;
-  align-items: center;
+  /* giữ td là ô bảng (display:flex làm lệch viền hàng) */
+  vertical-align: middle;
+}
+
+.tour-actions-cell > * {
+  margin: 3px 6px 3px 0;
 }
 
 .btn-edit {
@@ -281,9 +284,9 @@
 }
 
 @media (max-width: 480px) {
-  .tour-actions-cell {
-    flex-direction: column;
-    gap: 4px;
+  .tour-actions-cell > * {
+    display: flex;
+    width: max-content;
   }
 
   .btn-edit,
