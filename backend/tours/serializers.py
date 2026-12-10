@@ -68,7 +68,7 @@ def tach_so_ngay_dem(text):
 
 class LichKhoiHanhSerializer(serializers.ModelSerializer):
     id = serializers.IntegerField(source="ma_lkh", required=False)
-    date = serializers.DateField(source="ngay_khoi_hanh", read_only=True)
+    date = serializers.DateField(source="ngay_khoi_hanh", required=False)
     end_date = serializers.DateField(source="ngay_ket_thuc", read_only=True)
     price = serializers.IntegerField(source="gia_nguoi_lon", read_only=True)
     seats_total = serializers.IntegerField(source="tong_so_cho", read_only=True)
@@ -250,18 +250,26 @@ class TourSerializer(serializers.ModelSerializer):
         ])
 
     def _cap_nhat_diem_tap_trung(self, tour, departures):
+        """Ghi giờ/điểm tập trung. Đợt đã có -> theo id; đợt mới (chưa có id) -> theo ngày."""
         if departures is None:
             return
         for item in departures:
             ma_lkh = item.pop("ma_lkh", None)
-            if ma_lkh is None:
-                raise serializers.ValidationError({"departures": "Mỗi đợt cần có id để cập nhật."})
+            ngay = item.pop("ngay_khoi_hanh", None)
             if not item:
                 continue
-            updated = LichKhoiHanh.objects.filter(tour=tour, ma_lkh=ma_lkh).update(**item)
-            if not updated:
+            qs = LichKhoiHanh.objects.filter(tour=tour)
+            if ma_lkh is not None:
+                qs = qs.filter(ma_lkh=ma_lkh)
+            elif ngay is not None:
+                qs = qs.filter(ngay_khoi_hanh=ngay).exclude(trang_thai="DA_HUY")
+            else:
                 raise serializers.ValidationError(
-                    {"departures": f"Không tìm thấy đợt khởi hành {ma_lkh}."}
+                    {"departures": "Mỗi đợt cần có id hoặc ngày khởi hành."}
+                )
+            if not qs.update(**item):
+                raise serializers.ValidationError(
+                    {"departures": f"Không tìm thấy đợt khởi hành {ma_lkh or ngay}."}
                 )
 
     def _dong_bo_ngay(self, tour, ngay_moi, so_cho):
@@ -314,9 +322,9 @@ class TourSerializer(serializers.ModelSerializer):
         tour = Tour()
         self._gan_truong(tour, validated_data)
         tour.save()
-        self._cap_nhat_diem_tap_trung(tour, departures)
         self._luu_lich_trinh(tour, itinerary)
         self._dong_bo_ngay(tour, ngay, so_cho)
+        self._cap_nhat_diem_tap_trung(tour, departures)
         return tour
 
     @transaction.atomic
@@ -327,9 +335,9 @@ class TourSerializer(serializers.ModelSerializer):
         so_cho = validated_data.pop("seats", None)
         self._gan_truong(tour, validated_data)
         tour.save()
-        self._cap_nhat_diem_tap_trung(tour, departures)
         self._luu_lich_trinh(tour, itinerary)
         self._dong_bo_ngay(tour, ngay, so_cho)
+        self._cap_nhat_diem_tap_trung(tour, departures)
         return tour
 
 

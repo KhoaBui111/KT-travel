@@ -88,6 +88,31 @@ class TourAPITest(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
 
     # ---------- thêm / sửa ----------
+    def test_admin_them_tour_kem_diem_tap_trung_cho_dot_moi(self):
+        data = {
+            "name": "Hà Giang mới", "price": 3_990_000, "duration": "4 ngày 3 đêm",
+            "departure": "Hà Nội", "dates": ["2027-03-10"], "seats": 20,
+            "departures": [{"date": "2027-03-10", "meeting_time": "20:30",
+                            "meeting_point": "Số 1 Tràng Tiền"}],
+        }
+        res = self.client.post(self.url, data, format="json", **self.admin)
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+        lkh = Tour.objects.get(ten_tour="Hà Giang mới").lich_khoi_hanh.get()
+        self.assertEqual(lkh.diem_tap_trung, "Số 1 Tràng Tiền")
+        self.assertEqual(lkh.gio_tap_trung.strftime("%H:%M"), "20:30")
+
+        cu = {"id": lkh.ma_lkh, "date": "2027-03-10", "meeting_time": "20:30",
+              "meeting_point": "Số 1 Tràng Tiền"}
+        moi = {"date": "2027-03-17", "meeting_time": "21:00", "meeting_point": "Bến xe Mỹ Đình"}
+        res = self.client.patch(
+            f"{self.url}{lkh.tour_id}/",
+            {"dates": ["2027-03-10", "2027-03-17"], "departures": [cu, moi]},
+            format="json", **self.admin,
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        dot_moi = LichKhoiHanh.objects.get(tour_id=lkh.tour_id, ngay_khoi_hanh=date(2027, 3, 17))
+        self.assertEqual(dot_moi.diem_tap_trung, "Bến xe Mỹ Đình")
+
     def test_admin_them_tour_co_ngay_va_so_cho(self):
         data = {
             "name": "Phú Quốc 4N3Đ",
