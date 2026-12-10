@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { FiArrowLeft } from 'react-icons/fi';
 import Header from '../common/Header';
 import Stepper from '../common/Stepper';
 import { formatCurrency } from '../../data/mockData';
-import { buildBookingPayload, quoteBooking } from '../../services/bookingService';
+import {
+  buildBookingPayload, getAvailableCoupons, quoteBooking,
+} from '../../services/bookingService';
 import { notify } from '../common/feedback';
 import CancellationPolicy from '../common/CancellationPolicy';
 import './ConfirmTourPage.css';
@@ -21,6 +23,16 @@ const ConfirmTourPage = () => {
   const { tour, customerInfo: customer, quote } = bookingState;
   const [coupon, setCoupon] = useState(bookingState.couponCode || '');
   const [busy, setBusy] = useState(false);
+  const [availableCoupons, setAvailableCoupons] = useState([]);
+
+  // Danh sách mã đang dùng được, để khách chọn thay vì phải tự biết mã
+  useEffect(() => {
+    let active = true;
+    getAvailableCoupons()
+      .then((list) => { if (active) setAvailableCoupons(Array.isArray(list) ? list : []); })
+      .catch(() => { if (active) setAvailableCoupons([]); });
+    return () => { active = false; };
+  }, []);
 
   // Vào thẳng URL mà chưa qua các bước trước -> quay về trang chủ
   if (!quote || !customer) return <Navigate to="/" replace />;
@@ -36,17 +48,19 @@ const ConfirmTourPage = () => {
     navigate('/booking/payment', { state: bookingState });
   };
 
-  const applyCoupon = async (event) => {
-    event.preventDefault();
+  const applyCoupon = async (event, code = coupon) => {
+    if (event) event.preventDefault();
+    const ma = code.trim();
+    setCoupon(ma);
     setBusy(true);
     try {
       const nextQuote = await quoteBooking(buildBookingPayload({
         departureId: bookingState.departure.id,
         passengers: bookingState.passengers,
-        coupon: coupon.trim(),
+        coupon: ma,
       }));
       navigate('/booking/confirm', { replace: true, state: {
-        ...bookingState, quote: nextQuote, couponCode: coupon.trim().toUpperCase(),
+        ...bookingState, quote: nextQuote, couponCode: ma.toUpperCase(),
       } });
       notify.success('Đã áp dụng mã giảm giá.');
     } catch (error) {
@@ -166,6 +180,43 @@ const ConfirmTourPage = () => {
               {busy ? 'Đang kiểm tra...' : 'Áp dụng'}</button>}
             <small>Mã giảm giá không thể thêm sau khi thanh toán.</small>
           </form>
+          {!bookingState.couponCode && (
+            <div className="coupon-available">
+              <p className="coupon-available-title">
+                Mã đang có {availableCoupons.length > 0 && `(${availableCoupons.length})`}
+              </p>
+              {availableCoupons.length === 0 ? (
+                <p className="coupon-available-empty">Hiện chưa có mã giảm giá nào.</p>
+              ) : (
+                <div className="coupon-available-list">
+                  {availableCoupons.map((c) => {
+                    const chuaDu = Number(quote.tong_tien) < Number(c.don_toi_thieu);
+                    const muc = c.loai === 'PHAN_TRAM'
+                      ? `Giảm ${Number(c.gia_tri)}%${c.giam_toi_da ? `, tối đa ${formatCurrency(c.giam_toi_da)}` : ''}`
+                      : `Giảm ${formatCurrency(c.gia_tri)}`;
+                    const hsd = c.ngay_ket_thuc.split('-').reverse().join('/');
+                    return (
+                      <button
+                        type="button"
+                        key={c.ma}
+                        className="coupon-chip"
+                        disabled={busy || chuaDu}
+                        onClick={() => applyCoupon(null, c.ma)}
+                        title={chuaDu ? `Cần đơn từ ${formatCurrency(c.don_toi_thieu)}` : 'Bấm để áp dụng'}
+                      >
+                        <strong>{c.ma}</strong>
+                        <span>{muc}</span>
+                        <small>
+                          {Number(c.don_toi_thieu) > 0 && `Đơn từ ${formatCurrency(c.don_toi_thieu)} · `}
+                          HSD {hsd}
+                        </small>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
           <CancellationPolicy departureDate={bookingState.departure?.date}
             holiday={bookingState.departure?.holiday} fee={quote.phi_huy_neu_huy_hom_nay} />
 

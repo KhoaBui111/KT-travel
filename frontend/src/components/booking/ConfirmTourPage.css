@@ -222,3 +222,18 @@
     color: var(--dark-navy, #1a2332);
   }
 }
+
+/* Danh sách mã giảm giá khách đang dùng được */
+.coupon-available { margin: -6px 0 18px; }
+.coupon-available-title { margin: 0 0 8px; font-weight: 600; font-size: 14px; }
+.coupon-available-empty { margin: 0; font-size: 13px; color: #64748b; }
+.coupon-available-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.coupon-chip {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 8px 12px; border: 1px dashed #0284c7; border-radius: 8px;
+  background: #f0f9ff; color: #0c4a6e; cursor: pointer; text-align: left;
+}
+.coupon-chip:hover:not(:disabled) { background: #e0f2fe; }
+.coupon-chip:disabled { opacity: 0.5; cursor: not-allowed; }
+.coupon-chip span { font-size: 13px; }
+.coupon-chip small { font-size: 12px; color: #475569; }

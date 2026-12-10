@@ -18,6 +18,7 @@ from .serializers import (
     DonDatTourMaGiamGiaSerializer,
     DonDatTourSerializer,
     HuyDonSerializer,
+    MaGiamGiaCongKhaiSerializer,
     MaGiamGiaSerializer,
     NhanVienSerializer,
     PhanCongSerializer,
@@ -213,6 +214,17 @@ class CancellationPolicyView(APIView):
                 "ty_le_phi": float(row.ty_le_phi),
             } for row in rows]
         return Response(result)
+
+
+class MaGiamGiaDangCoView(APIView):
+    """GET /api/coupons/available/ -> mã khách đang dùng được (trang xác nhận đặt tour)."""
+
+    authentication_classes = [TokenTaiKhoan]
+    permission_classes = [DaDangNhap]
+
+    def get(self, request):
+        ds = services.ma_giam_gia_dang_co(request.user)
+        return Response(MaGiamGiaCongKhaiSerializer(ds, many=True).data)
 
 
 class MaGiamGiaListCreateView(generics.ListCreateAPIView):
