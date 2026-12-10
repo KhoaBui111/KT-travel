@@ -551,3 +551,45 @@
   margin-top: 3px;
   flex-shrink: 0;
 }
+
+/* Admin xem trang chi tiết tour: thay khung đặt tour bằng hộp thông tin quản trị */
+.admin-preview-box {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px dashed #0284c7;
+  border-radius: 10px;
+  background: #f0f9ff;
+}
+
+.admin-preview-title {
+  margin: 0 0 6px;
+  font-weight: 700;
+  color: #075985;
+}
+
+.admin-preview-text {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: #334155;
+}
+
+.admin-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.admin-preview-btn {
+  padding: 8px 14px;
+  border: 1px solid #0284c7;
+  border-radius: 8px;
+  color: #0284c7;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.admin-preview-btn.primary {
+  background: #0284c7;
+  color: #fff;
+}

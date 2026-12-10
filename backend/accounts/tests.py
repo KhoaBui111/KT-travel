@@ -190,6 +190,16 @@ class DoiMatKhauAPITest(APITestCase):
         self.assertTrue(self.tk.kiem_tra_mat_khau("BienXanh#2027"))
         self.assertFalse(self.tk.kiem_tra_mat_khau("DuLich@2026"))
 
+    def test_doi_xong_van_dung_tiep_bang_token_moi_token_cu_het_han(self):
+        res = self.doi("DuLich@2026", "BienXanh#2027", **self.auth)
+        self.assertEqual(res.status_code, 200)
+        cu = self.client.get("/api/auth/me/", **self.auth)
+        moi = self.client.get(
+            "/api/auth/me/", HTTP_AUTHORIZATION=f"Bearer {res.data['token']}"
+        )
+        self.assertEqual(cu.status_code, 401)
+        self.assertEqual(moi.status_code, 200)
+
     def test_sai_mat_khau_cu(self):
         res = self.doi("sai-mat-khau", "BienXanh#2027", **self.auth)
         self.assertEqual(res.status_code, 400)
