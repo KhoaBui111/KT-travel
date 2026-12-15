@@ -8,6 +8,7 @@ from .views import (
     DanhSachYeuCauMatKhauView,
     DatLaiMatKhauView,
     DoiMatKhauView,
+    PasswordResetConfirmView,
     PasswordResetView,
     SuaTaiKhoanView,
     ToiView,
@@ -18,6 +19,11 @@ urlpatterns = [
     path("register/", DangKyView.as_view(), name="dang-ky"),
     path("login/", DangNhapView.as_view(), name="dang-nhap"),
     path("password-reset/", PasswordResetView.as_view(), name="password-reset"),
+    path(
+        "password-reset/confirm/",
+        PasswordResetConfirmView.as_view(),
+        name="password-reset-confirm",
+    ),
     path(
         "password-requests/",
         DanhSachYeuCauMatKhauView.as_view(),

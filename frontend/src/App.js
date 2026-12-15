@@ -13,6 +13,7 @@ import TourDetailPage from './components/public/TourDetailPage';
 import TransactionHistoryPage from './components/public/TransactionHistoryPage';
 import TransactionDetailPage from './components/public/TransactionDetailPage';
 import ForgotPasswordPage from './components/auth/ForgotPasswordPage';
+import ResetPasswordPage from './components/auth/ResetPasswordPage';
 import FavoritesPage from './components/public/FavoritesPage';
 
 // Booking Pages
@@ -66,6 +67,7 @@ function App() {
         <Route path="/history" element={<TransactionHistoryPage />} />
         <Route path="/transaction/:id" element={<TransactionDetailPage />} />
         <Route path="/quen-mat-khau" element={<ForgotPasswordPage />} />
+        <Route path="/dat-lai-mat-khau" element={<ResetPasswordPage />} />
         <Route path="/yeu-thich" element={<FavoritesPage />} />
 
         {/* ======= Booking Routes ======= */}
