@@ -1,3 +1,4 @@
+import logging
 import secrets
 import string
 
@@ -13,6 +14,7 @@ from rest_framework.views import APIView
 
 from .authentication import DaDangNhap, LaQuanTri, TokenTaiKhoan
 from .models import TaiKhoan, YeuCauMatKhau
+from .password_reset import doc_token_dat_lai, gui_email_dat_lai, tao_token_dat_lai
 from .serializers import (
     DangKySerializer,
     DangNhapGoogleSerializer,
@@ -22,10 +24,13 @@ from .serializers import (
     QuanLyTaiKhoanSerializer,
     ThongTinTaiKhoanSerializer,
     TuChoiYeuCauMatKhauSerializer,
+    XacNhanDatLaiMatKhauSerializer,
     YeuCauMatKhauAdminSerializer,
     YeuCauMatKhauSerializer,
 )
-from .token import tao_token
+from .token import dau_van_tay_mat_khau, tao_token
+
+logger = logging.getLogger(__name__)
 
 
 class DangKyView(generics.CreateAPIView):
@@ -70,7 +75,8 @@ class PasswordResetView(APIView):
             detail=f"Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau khoảng {phut} phút."
         )
     detail = (
-        "Đã gửi yêu cầu. Quản trị viên sẽ kiểm tra và liên hệ với bạn qua số điện thoại."
+        "Đã gửi yêu cầu. Nếu email có tài khoản, link đặt lại mật khẩu đã được gửi vào email "
+        "(hiệu lực 30 phút). Nếu không nhận được, quản trị viên sẽ liên hệ qua số điện thoại."
     )
 
     def post(self, request):
@@ -93,7 +99,58 @@ class PasswordResetView(APIView):
                 request_row.save(update_fields=list(values))
             else:
                 YeuCauMatKhau.objects.create(**values)
+        self._gui_link_qua_email(tai_khoan)
         return Response({"detail": self.detail}, status=status.HTTP_200_OK)
+
+    @staticmethod
+    def _gui_link_qua_email(tai_khoan):
+        """Gửi link đặt lại mật khẩu bằng chính Django (send mail qua SMTP đã cấu hình).
+        Không có SMTP (backend console) hoặc gửi lỗi -> bỏ qua, yêu cầu vẫn nằm chờ admin."""
+        if tai_khoan is None or tai_khoan.trang_thai != TaiKhoan.TrangThai.HOAT_DONG:
+            return
+        if settings.EMAIL_BACKEND.endswith("console.EmailBackend"):
+            return
+        try:
+            gui_email_dat_lai(tai_khoan, tao_token_dat_lai(tai_khoan))
+        except Exception as loi:  # noqa: BLE001 - email lỗi không được làm hỏng yêu cầu
+            logger.warning("Không gửi được email đặt lại mật khẩu cho #%s: %s",
+                           tai_khoan.pk, type(loi).__name__)
+
+
+class PasswordResetConfirmView(APIView):
+    """POST /api/auth/password-reset/confirm/ {token, mat_khau_moi}: mật khẩu mới từ link email."""
+
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+    loi_link = "Link đặt lại mật khẩu không hợp lệ hoặc đã hết hạn."
+
+    def post(self, request):
+        serializer = XacNhanDatLaiMatKhauSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        du_lieu = doc_token_dat_lai(serializer.validated_data["token"])
+        if not isinstance(du_lieu, dict) or not isinstance(du_lieu.get("ma_tk"), int):
+            return Response({"detail": self.loi_link}, status=status.HTTP_400_BAD_REQUEST)
+        tai_khoan = TaiKhoan.objects.filter(
+            pk=du_lieu["ma_tk"], trang_thai=TaiKhoan.TrangThai.HOAT_DONG
+        ).first()
+        # Link chỉ dùng 1 lần: đổi mật khẩu xong thì "dấu vân tay" mật khẩu khác đi
+        if tai_khoan is None or du_lieu.get("mat_khau_dau_van_tay") != dau_van_tay_mat_khau(
+            tai_khoan.mat_khau
+        ):
+            return Response({"detail": self.loi_link}, status=status.HTTP_400_BAD_REQUEST)
+        serializer.kiem_tra_mat_khau_moi()
+        with transaction.atomic():
+            tai_khoan.set_mat_khau(serializer.validated_data["mat_khau_moi"])
+            tai_khoan.dung_mk_tam = False
+            tai_khoan.save(update_fields=["mat_khau", "dung_mk_tam"])
+            YeuCauMatKhau.objects.filter(
+                tai_khoan=tai_khoan, trang_thai=YeuCauMatKhau.TrangThai.CHO_XU_LY
+            ).update(
+                trang_thai=YeuCauMatKhau.TrangThai.DA_XU_LY,
+                ngay_xu_ly=timezone.now(),
+                ghi_chu_admin="Khách tự đặt lại mật khẩu qua link email.",
+            )
+        return Response({"detail": "Mật khẩu đã được đặt lại. Vui lòng đăng nhập lại."})
 
 
 # Tài khoản đã huỷ nhưng còn đơn cũ -> ẩn danh hoá với email dạng này (đuôi .invalid không bao

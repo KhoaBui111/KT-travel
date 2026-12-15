@@ -68,6 +68,10 @@ export const register = ({ email, matKhau, hoTen, soDienThoai }) =>
 
 export const requestPasswordReset = (data) => request('/auth/password-reset/', data);
 
+// Đặt mật khẩu mới bằng link Django gửi qua email (token có hạn 30 phút, dùng 1 lần)
+export const confirmPasswordReset = (token, matKhauMoi) =>
+  request('/auth/password-reset/confirm/', { token, mat_khau_moi: matKhauMoi });
+
 // Đăng nhập: lưu token + thông tin hiển thị vào localStorage
 // (giữ các key cũ isLoggedIn/userName/userRole để Header, Sidebar... chạy như trước)
 export async function login(email, matKhau) {

@@ -26,6 +26,7 @@ def build_email_settings(env):
             "EMAIL_USE_TLS": True,
             "EMAIL_HOST_USER": gmail_user,
             "EMAIL_HOST_PASSWORD": gmail_password,
+            "EMAIL_TIMEOUT": 10,
         }
     else:
         selected = {"EMAIL_BACKEND": "django.core.mail.backends.console.EmailBackend"}

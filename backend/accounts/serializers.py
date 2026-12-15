@@ -175,6 +175,21 @@ class MatKhauMoiAdminSerializer(serializers.Serializer):
     mat_khau_moi = serializers.CharField(min_length=4, max_length=128, required=False)
 
 
+class XacNhanDatLaiMatKhauSerializer(serializers.Serializer):
+    """Đặt mật khẩu mới bằng link Django ký gửi qua email (hạn 30 phút)."""
+
+    token = serializers.CharField(max_length=2048, write_only=True)
+    mat_khau_moi = serializers.CharField(min_length=8, max_length=128, write_only=True)
+
+    def kiem_tra_mat_khau_moi(self):
+        try:
+            validate_password(self.validated_data["mat_khau_moi"])
+        except DjangoValidationError as loi:
+            raise serializers.ValidationError(
+                {"mat_khau_moi": list(loi.messages)}
+            ) from loi
+
+
 class QuanLyTaiKhoanSerializer(serializers.ModelSerializer):
     """Admin xem danh sách tài khoản; chỉ được sửa vai_tro và trang_thai."""
 

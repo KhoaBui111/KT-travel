@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { requestPasswordReset } from '../../services/authService';
 import './LoginPage.css';
 
-const MESSAGE = 'Đã gửi yêu cầu. Quản trị viên sẽ kiểm tra và liên hệ với bạn qua số điện thoại.';
+const MESSAGE = 'Đã gửi yêu cầu. Nếu email có tài khoản, link đặt lại mật khẩu đã được gửi vào email '
+  + '(hiệu lực 30 phút). Nếu không nhận được, quản trị viên sẽ liên hệ qua số điện thoại.';
 
 const ForgotPasswordPage = () => {
   const [email, setEmail] = useState('');
@@ -26,13 +27,13 @@ const ForgotPasswordPage = () => {
     setError('');
     setCooldown(60);
     try {
-      await requestPasswordReset({
+      const res = await requestPasswordReset({
         email: email.trim(),
         ho_ten: hoTen.trim(),
         so_dien_thoai: soDienThoai.trim(),
         ly_do: lyDo.trim(),
       });
-      setMessage(MESSAGE);
+      setMessage((res && res.detail) || MESSAGE);
     } catch (err) {
       setCooldown(0);
       setError(err.message);

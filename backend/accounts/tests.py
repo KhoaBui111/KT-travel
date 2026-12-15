@@ -216,7 +216,10 @@ class DoiMatKhauAPITest(APITestCase):
 class PasswordResetAPITest(APITestCase):
     request_url = "/api/auth/password-reset/"
     response_body = {
-        "detail": "Đã gửi yêu cầu. Quản trị viên sẽ kiểm tra và liên hệ với bạn qua số điện thoại."
+        "detail": (
+            "Đã gửi yêu cầu. Nếu email có tài khoản, link đặt lại mật khẩu đã được gửi vào email "
+            "(hiệu lực 30 phút). Nếu không nhận được, quản trị viên sẽ liên hệ qua số điện thoại."
+        )
     }
 
     def setUp(self):
@@ -238,6 +241,62 @@ class PasswordResetAPITest(APITestCase):
             self.request_url,
             {"email": email, "ho_ten": name, "so_dien_thoai": phone, "ly_do": reason},
             format="json",
+        )
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_django_gui_link_qua_email_va_link_dung_1_lan(self):
+        import re
+
+        from django.core import mail
+
+        res = self.send_request(self.account.email)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        thu = mail.outbox[0]
+        self.assertEqual(thu.to, [self.account.email])
+        self.assertIn("Đặt lại mật khẩu", thu.subject)
+        token = re.search(r"token=([^\s&\"]+)", thu.body).group(1)
+        from urllib.parse import unquote
+        token = unquote(token)
+
+        url = "/api/auth/password-reset/confirm/"
+        yeu = self.client.post(url, {"token": token, "mat_khau_moi": "123"}, format="json")
+        self.assertEqual(yeu.status_code, 400)  # mật khẩu yếu bị chặn
+        ok = self.client.post(url, {"token": token, "mat_khau_moi": "BienXanh#2027"}, format="json")
+        self.assertEqual(ok.status_code, 200, ok.data)
+        self.account.refresh_from_db()
+        self.assertTrue(self.account.kiem_tra_mat_khau("BienXanh#2027"))
+        self.assertFalse(self.account.dung_mk_tam)
+        self.assertEqual(
+            YeuCauMatKhau.objects.get(tai_khoan=self.account).trang_thai,
+            YeuCauMatKhau.TrangThai.DA_XU_LY,
+        )
+        moi = {"token": token, "mat_khau_moi": "KhacNua#2028"}
+        lan2 = self.client.post(url, moi, format="json")
+        self.assertEqual(lan2.status_code, 400)  # link chỉ dùng 1 lần
+        sai = self.client.post(url, {"token": "abc", "mat_khau_moi": "KhacNua#2028"}, format="json")
+        self.assertEqual(sai.status_code, 400)
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_email_khong_co_tai_khoan_hoac_bi_khoa_thi_khong_gui(self):
+        from django.core import mail
+
+        self.send_request("khongco@example.com")
+        self.account.trang_thai = TaiKhoan.TrangThai.BI_KHOA
+        self.account.save(update_fields=["trang_thai"])
+        self.send_request(self.account.email)
+        self.assertEqual(len(mail.outbox), 0)
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.smtp.EmailBackend")
+    def test_gui_email_loi_van_tra_200_va_giu_yeu_cau_cho_admin(self):
+        loi = OSError("Network is unreachable")
+        with patch("accounts.views.gui_email_dat_lai", side_effect=loi):
+            res = self.send_request(self.account.email)
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(
+            YeuCauMatKhau.objects.filter(
+                tai_khoan=self.account, trang_thai=YeuCauMatKhau.TrangThai.CHO_XU_LY
+            ).exists()
         )
 
     def test_known_and_unknown_email_have_same_response_and_pending_request_dedupes(self):
