@@ -13,6 +13,7 @@ from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
 from .authentication import DaDangNhap, LaQuanTri, TokenTaiKhoan
+from .email_logging import log_email_failure
 from .models import TaiKhoan, YeuCauMatKhau
 from .password_reset import doc_token_dat_lai, gui_email_dat_lai, tao_token_dat_lai
 from .serializers import (
@@ -110,11 +111,17 @@ class PasswordResetView(APIView):
             return
         if settings.EMAIL_BACKEND.endswith("console.EmailBackend"):
             return
+        token = tao_token_dat_lai(tai_khoan)
         try:
-            gui_email_dat_lai(tai_khoan, tao_token_dat_lai(tai_khoan))
+            gui_email_dat_lai(tai_khoan, token)
         except Exception as loi:  # noqa: BLE001 - email lỗi không được làm hỏng yêu cầu
-            logger.warning("Không gửi được email đặt lại mật khẩu cho #%s: %s",
-                           tai_khoan.pk, type(loi).__name__)
+            log_email_failure(
+                logger,
+                "Không gửi được email đặt lại mật khẩu",
+                loi,
+                context=f" cho #{tai_khoan.pk}",
+                sensitive_values=(token,),
+            )
 
 
 class PasswordResetConfirmView(APIView):
