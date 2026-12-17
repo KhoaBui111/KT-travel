@@ -299,6 +299,29 @@ class PasswordResetAPITest(APITestCase):
             ).exists()
         )
 
+    @override_settings(
+        EMAIL_BACKEND="anymail.backends.brevo.EmailBackend",
+        ANYMAIL={"BREVO_API_KEY": "xkeysib-bi-mat"},
+    )
+    def test_loi_brevo_ghi_status_code_va_che_key(self):
+        from anymail.exceptions import AnymailRequestsAPIError
+
+        class _PhanHoi:
+            status_code = 401
+            text = '{"code":"unauthorized","message":"Key not found xkeysib-bi-mat"}'
+
+        loi = AnymailRequestsAPIError(
+            "Brevo API response 401", status_code=401, response=_PhanHoi()
+        )
+        with patch("accounts.views.gui_email_dat_lai", side_effect=loi):
+            with self.assertLogs("accounts.views", level="ERROR") as logs:
+                res = self.send_request(self.account.email)
+        self.assertEqual(res.status_code, 200)
+        dong_log = "\n".join(logs.output)
+        self.assertIn("status_code=401", dong_log)
+        self.assertIn("unauthorized", dong_log)
+        self.assertNotIn("xkeysib-bi-mat", dong_log)
+
     def test_known_and_unknown_email_have_same_response_and_pending_request_dedupes(self):
         known = self.send_request(self.account.email)
         unknown = self.send_request("missing@example.com")
