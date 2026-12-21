@@ -15,6 +15,8 @@ import './CustomerInfoPage.css';
  */
 
 // Nhóm tuổi mặc định (dùng tạm nếu chưa tải được bảng nhom_tuoi từ backend)
+
+const TEN_TOI_THIEU = 2; // họ tên tối thiểu 2 ký tự (khớp với kiểm tra ở backend)
 const NHOM_MAC_DINH = [
   { ten_nhom: 'Người lớn', tuoi_tu: 12, tuoi_den: 120 },
   { ten_nhom: 'Trẻ em', tuoi_tu: 2, tuoi_den: 11 },
@@ -121,6 +123,17 @@ const CustomerInfoPage = () => {
   // Xử lý submit form: hỏi backend báo giá trước khi sang bước xác nhận
   const handleSubmit = async (e) => {
     e.preventDefault();
+    // Họ tên người liên hệ và từng hành khách phải có ít nhất 2 ký tự (bỏ khoảng trắng thừa)
+    const tenNgan = (ten) => (ten || '').trim().replace(/\s+/g, ' ').length < TEN_TOI_THIEU;
+    const loiTen = [];
+    if (tenNgan(formData.fullName)) loiTen.push('• Họ tên người liên hệ');
+    passengers.forEach((p, i) => {
+      if (tenNgan(p.fullName)) loiTen.push(`• Họ tên hành khách ${i + 1} (${p.loai})`);
+    });
+    if (loiTen.length) {
+      notify.error(`Họ tên phải có ít nhất ${TEN_TOI_THIEU} ký tự:\n` + loiTen.join('\n'));
+      return;
+    }
     // Còn hành khách nhập ngày sinh lệch nhóm -> không gửi, báo rõ từng người
     const loi = passengers
       .map((p, i) => ({ p, i, kq: kiemTra(p) }))
@@ -192,6 +205,7 @@ const CustomerInfoPage = () => {
               value={formData.fullName}
               onChange={handleChange}
               placeholder="Nhập họ và tên"
+              minLength={TEN_TOI_THIEU}
               required
             />
           </div>
@@ -296,6 +310,7 @@ const CustomerInfoPage = () => {
                       value={p.fullName}
                       onChange={(e) => handlePassengerChange(index, 'fullName', e.target.value)}
                       placeholder="Họ tên như trên giấy tờ"
+                      minLength={TEN_TOI_THIEU}
                       required
                     />
                   </div>

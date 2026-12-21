@@ -19,6 +19,9 @@ const homNay = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
+// Khách chỉ đặt được chuyến khởi hành từ NGÀY MAI trở đi -> chuyến mới phải từ ngày mai
+const ngayMai = () => congNgay(homNay(), 1);
+
 /**
  * DepartureAddModal - Tách tour thành nhiều chuyến: thêm nhiều ngày khởi hành
  * cho cùng một tour (vd Nhật Bản đi 20, 21, 22, 23). Mỗi ngày là một chuyến riêng
@@ -40,29 +43,39 @@ const DepartureAddModal = ({ tour, onClose, onTourUpdated }) => {
   );
 
   // Danh sách ngày định thêm (đã bỏ ngày trùng với chuyến đang có)
-  const { ngayMoi, loi } = useMemo(() => {
-    if (cach === 'le') {
-      return { ngayMoi: dsLe.filter((d) => !daCo.has(d)), loi: '' };
+  const { ngayMoi, trung, loi } = useMemo(() => {
+    const tach = (ds) => ({
+      ngayMoi: ds.filter((d) => !daCo.has(d)),
+      trung: ds.filter((d) => daCo.has(d)),
+    });
+    if (cach === 'le') return { ...tach(dsLe), loi: '' };
+    if (!tuNgay) return { ngayMoi: [], trung: [], loi: '' };
+    if (tuNgay < ngayMai()) {
+      return { ngayMoi: [], trung: [], loi: 'Ngày khởi hành phải từ ngày mai trở đi (khách không đặt được chuyến đi trong ngày).' };
     }
-    if (!tuNgay) return { ngayMoi: [], loi: '' };
     const den = denNgay || tuNgay;
-    if (den < tuNgay) return { ngayMoi: [], loi: 'Ngày kết thúc phải sau ngày bắt đầu.' };
+    if (den < tuNgay) return { ngayMoi: [], trung: [], loi: 'Ngày kết thúc phải sau ngày bắt đầu.' };
     const buoc = Math.max(1, Number(cachNgay) || 1);
-    const kq = [];
+    const ds = [];
     for (let d = tuNgay; d <= den; d = congNgay(d, buoc)) {
-      if (kq.length >= SO_CHUYEN_TOI_DA) {
-        return { ngayMoi: kq, loi: `Mỗi lần thêm tối đa ${SO_CHUYEN_TOI_DA} chuyến.` };
+      if (ds.length >= SO_CHUYEN_TOI_DA) {
+        return { ...tach(ds), loi: `Mỗi lần thêm tối đa ${SO_CHUYEN_TOI_DA} chuyến.` };
       }
-      if (!daCo.has(d)) kq.push(d);
+      ds.push(d);
     }
-    return { ngayMoi: kq, loi: '' };
+    return { ...tach(ds), loi: '' };
   }, [cach, tuNgay, denNgay, cachNgay, dsLe, daCo]);
 
   if (!tour) return null;
 
-  const themNgayLe = () => {
-    if (!ngayLe) return;
-    setDsLe((prev) => (prev.includes(ngayLe) ? prev : [...prev, ngayLe].sort()));
+  // Chọn ngày là thêm luôn vào danh sách (không cần bấm thêm nút)
+  const themNgayLe = (ngay) => {
+    if (!ngay) return;
+    if (ngay < ngayMai()) {
+      notify.error('Ngày khởi hành phải từ ngày mai trở đi (khách không đặt được chuyến đi trong ngày).');
+      return;
+    }
+    setDsLe((prev) => (prev.includes(ngay) ? prev : [...prev, ngay].sort()));
     setNgayLe('');
   };
 
@@ -76,8 +89,8 @@ const DepartureAddModal = ({ tour, onClose, onTourUpdated }) => {
       notify.error('Chưa có ngày khởi hành mới nào để thêm.');
       return;
     }
-    if (ngayMoi.some((d) => d < homNay())) {
-      notify.error('Không thêm được chuyến có ngày khởi hành trong quá khứ.');
+    if (ngayMoi.some((d) => d < ngayMai())) {
+      notify.error('Ngày khởi hành phải từ ngày mai trở đi.');
       return;
     }
     setSaving(true);
@@ -135,12 +148,12 @@ const DepartureAddModal = ({ tour, onClose, onTourUpdated }) => {
           <div className="dep-add-grid">
             <label>
               Từ ngày
-              <input type="date" className="form-input" min={homNay()} value={tuNgay}
+              <input type="date" className="form-input" min={ngayMai()} value={tuNgay}
                 onChange={(e) => setTuNgay(e.target.value)} />
             </label>
             <label>
               Đến ngày
-              <input type="date" className="form-input" min={tuNgay || homNay()} value={denNgay}
+              <input type="date" className="form-input" min={tuNgay || ngayMai()} value={denNgay}
                 onChange={(e) => setDenNgay(e.target.value)} />
             </label>
             <label>
@@ -151,9 +164,11 @@ const DepartureAddModal = ({ tour, onClose, onTourUpdated }) => {
           </div>
         ) : (
           <div className="dep-add-single">
-            <input type="date" className="form-input" min={homNay()} value={ngayLe}
-              onChange={(e) => setNgayLe(e.target.value)} />
-            <button type="button" className="btn-meeting-save" onClick={themNgayLe}>
+            <input type="date" className="form-input" min={ngayMai()} value={ngayLe}
+              onChange={(e) => setNgayLe(e.target.value)}
+              onBlur={() => themNgayLe(ngayLe)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); themNgayLe(ngayLe); } }} />
+            <button type="button" className="btn-meeting-save" onClick={() => themNgayLe(ngayLe)}>
               <FiPlus size={14} /> Thêm ngày
             </button>
           </div>
@@ -170,14 +185,23 @@ const DepartureAddModal = ({ tour, onClose, onTourUpdated }) => {
             <FiCalendar size={14} /> Sẽ thêm {ngayMoi.length} chuyến
           </div>
           {loi && <p className="dep-add-error">{loi}</p>}
-          {ngayMoi.length === 0 && !loi && (
-            <p className="dep-add-empty">Chọn ngày để xem trước các chuyến sẽ tạo.</p>
+          {trung.length > 0 && (
+            <p className="dep-add-error">
+              Đã có chuyến, bỏ qua: {trung.map(formatNgay).join(', ')}
+            </p>
+          )}
+          {ngayMoi.length === 0 && !loi && trung.length === 0 && (
+            <p className="dep-add-empty">
+              {cach === 'le'
+                ? 'Chọn một ngày rồi bấm "Thêm ngày" (hoặc Enter) để đưa vào danh sách.'
+                : 'Chọn ngày để xem trước các chuyến sẽ tạo.'}
+            </p>
           )}
           <div className="dep-add-chips">
             {ngayMoi.map((d) => (
               <span key={d} className="dep-add-chip">
                 {formatNgay(d)}
-                {cach === 'le' && (
+                {cach === 'le' && dsLe.includes(d) && (
                   <button type="button" aria-label={`Bỏ ngày ${formatNgay(d)}`}
                     onClick={() => setDsLe((prev) => prev.filter((x) => x !== d))}>
                     <FiTrash2 size={12} />
