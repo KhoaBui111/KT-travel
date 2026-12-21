@@ -8,6 +8,8 @@ from tours.models import NhanVien, PhanCong
 from . import services
 from .models import DanhGia, DonDatTour, HanhKhach, MaGiamGia, ThamSo, ThanhToan
 
+TEN_TOI_THIEU = 2  # họ tên hành khách / người liên hệ: ít nhất 2 ký tự
+
 
 class HanhKhachVaoSerializer(serializers.Serializer):
     ho_ten = serializers.CharField(max_length=100)
@@ -26,6 +28,10 @@ class HanhKhachVaoSerializer(serializers.Serializer):
         value = " ".join(value.split())
         if not value:
             raise serializers.ValidationError("Vui lòng nhập họ tên hành khách.")
+        if len(value) < TEN_TOI_THIEU:
+            raise serializers.ValidationError(
+                f"Họ tên hành khách phải có ít nhất {TEN_TOI_THIEU} ký tự."
+            )
         return value
 
 
@@ -45,6 +51,14 @@ class DatTourSerializer(serializers.Serializer):
 
     def validate_ma_giam_gia(self, value):
         return value.strip().upper()
+
+    def validate_ho_ten_lien_he(self, value):
+        value = " ".join(value.split())
+        if len(value) < TEN_TOI_THIEU:
+            raise serializers.ValidationError(
+                f"Họ tên người liên hệ phải có ít nhất {TEN_TOI_THIEU} ký tự."
+            )
+        return value
 
     def validate_sdt_lien_he(self, value):
         so = re.sub(r"[\s.\-]", "", value)

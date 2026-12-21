@@ -86,6 +86,28 @@ class DatTourBase(APITestCase):
 
 class DatTourAPITest(DatTourBase):
 
+    # ---------- họ tên tối thiểu 2 ký tự ----------
+    def test_ho_ten_hanh_khach_duoi_2_ky_tu_bi_tu_choi(self):
+        data = self.du_lieu(30)
+        data["hanh_khach"][0]["ho_ten"] = " A "
+        res = self.client.post(self.url, data, format="json", **self.auth)
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("ít nhất 2 ký tự", str(res.data))
+        self.assertFalse(DonDatTour.objects.exists())
+
+    def test_ho_ten_lien_he_duoi_2_ky_tu_bi_tu_choi(self):
+        res = self.client.post(
+            self.url, self.du_lieu(30, ho_ten_lien_he="B"), format="json", **self.auth
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("ho_ten_lien_he", res.data)
+
+    def test_ho_ten_2_ky_tu_hop_le(self):
+        data = self.du_lieu(30, ho_ten_lien_he="An")
+        data["hanh_khach"][0]["ho_ten"] = "An"
+        res = self.client.post(self.url, data, format="json", **self.auth)
+        self.assertEqual(res.status_code, 201, res.data)
+
     # ---------- dữ liệu cấu hình ----------
     def test_migration_tao_san_3_nhom_tuoi(self):
         self.assertEqual(NhomTuoi.objects.count(), 3)
