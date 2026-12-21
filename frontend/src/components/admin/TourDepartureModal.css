@@ -188,3 +188,143 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- Modal Thêm chuyến ---------- */
+.dep-add-modal {
+  max-width: 640px;
+}
+
+.dep-add-hint {
+  margin: 0 0 16px;
+  color: #555;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.dep-add-tabs {
+  display: inline-flex;
+  margin-bottom: 14px;
+  border: 1px solid #ddd;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.dep-add-tabs button {
+  padding: 8px 14px;
+  border: none;
+  background: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  font-family: 'Nunito', sans-serif;
+  cursor: pointer;
+}
+
+.dep-add-tabs button + button {
+  border-left: 1px solid #ddd;
+}
+
+.dep-add-tabs button.active {
+  background: var(--primary-blue);
+  color: #fff;
+}
+
+.dep-add-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 140px;
+  gap: 12px;
+}
+
+.dep-add-grid label,
+.dep-add-seats {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dark-navy);
+}
+
+.dep-add-single {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.dep-add-single .form-input {
+  max-width: 220px;
+}
+
+.dep-add-seats {
+  margin-top: 14px;
+  max-width: 200px;
+}
+
+.dep-add-preview {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #f5f8fa;
+}
+
+.dep-add-preview-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--dark-navy);
+  margin-bottom: 8px;
+}
+
+.dep-add-error {
+  margin: 0 0 8px;
+  color: #c0392b;
+  font-size: 13px;
+}
+
+.dep-add-empty {
+  margin: 0;
+  color: #777;
+  font-size: 13px;
+}
+
+.dep-add-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.dep-add-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #e6fffa;
+  color: #0f766e;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dep-add-chip button {
+  display: inline-flex;
+  border: none;
+  background: none;
+  color: #c0392b;
+  cursor: pointer;
+  padding: 0;
+}
+
+.dep-add-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+@media (max-width: 600px) {
+  .dep-add-grid {
+    grid-template-columns: 1fr;
+  }
+}
