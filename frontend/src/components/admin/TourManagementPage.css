@@ -326,3 +326,86 @@
   font-weight: 400;
   color: #6b7280;
 }
+
+/* Chuyển cách xem: Theo tour / Theo chuyến */
+.tour-view-toggle {
+  display: inline-flex;
+  border: 1px solid #ddd;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.tour-view-toggle button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border: none;
+  background: var(--white);
+  color: var(--dark-navy);
+  font-size: 14px;
+  font-weight: 600;
+  font-family: 'Nunito', sans-serif;
+  cursor: pointer;
+}
+
+.tour-view-toggle button + button {
+  border-left: 1px solid #ddd;
+}
+
+.tour-view-toggle button.active {
+  background: var(--primary-blue);
+  color: #fff;
+}
+
+/* Nút Thêm chuyến trong bảng tour */
+.tour-actions-cell .btn-add-trip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 14px;
+  border: 1.5px solid #0d9488;
+  border-radius: 8px;
+  background: #0d9488;
+  color: #fff;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: 'Nunito', sans-serif;
+  cursor: pointer;
+}
+
+.tour-actions-cell .btn-add-trip:hover {
+  background: #0f766e;
+  border-color: #0f766e;
+}
+
+.tour-actions-cell .btn-delete-tour:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.trip-holiday {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff4e0;
+  color: #b45309;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.trip-price {
+  white-space: nowrap;
+}
+
+.trip-show-past {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: -8px 0 14px;
+  font-size: 14px;
+  color: var(--dark-navy);
+  cursor: pointer;
+}

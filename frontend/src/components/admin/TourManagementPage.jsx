@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import Sidebar from '../common/Sidebar';
 import { formatCurrency } from '../../data/mockData';
-import { getAllToursAdmin, deleteTour, setTourStatus, errorMessages, laTrongNuoc } from '../../services/tourService';
+import { getAllToursAdmin, deleteTour, setTourStatus, updateTour, errorMessages, laTrongNuoc } from '../../services/tourService';
 import { Link, useNavigate } from 'react-router-dom';
-import { FiSearch, FiEdit, FiEye, FiPlus, FiTrash2, FiPause, FiPlay, FiUsers } from 'react-icons/fi';
+import { FiSearch, FiEdit, FiEye, FiPlus, FiTrash2, FiPause, FiPlay, FiUsers, FiCalendar, FiLayers } from 'react-icons/fi';
 import { notify, confirmDialog } from '../common/feedback';
 import TourDepartureModal from './TourDepartureModal';
+import DepartureAddModal from './DepartureAddModal';
+import { formatNgay } from '../../utils/tripFormatters';
 import './TourManagementPage.css';
 
 /**
@@ -20,6 +22,39 @@ const TourManagementPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [staffModalTour, setStaffModalTour] = useState(null);
+  const [staffModalDepId, setStaffModalDepId] = useState(null); // null = mọi chuyến của tour
+  const [addModalTour, setAddModalTour] = useState(null);
+  const [view, setView] = useState('tour'); // 'tour' | 'chuyen'
+  const [hienChuyenCu, setHienChuyenCu] = useState(false);
+  const homNay = new Date().toLocaleDateString('sv-SE'); // 'YYYY-MM-DD' theo giờ máy
+
+  const capNhatTour = (updated) => {
+    setTours((prev) => prev.map((t) => (t.id === updated.id ? { ...t, ...updated } : t)));
+    setStaffModalTour((prev) => (prev && prev.id === updated.id ? { ...prev, ...updated } : prev));
+  };
+
+  const moPhanCong = (tour, depId = null) => {
+    setStaffModalDepId(depId);
+    setStaffModalTour(tour);
+  };
+
+  // Xoá 1 chuyến (ngày khởi hành) chưa có khách đặt: gửi lại danh sách ngày không có ngày đó
+  const handleDeleteDeparture = async (tour, dep) => {
+    const ok = await confirmDialog({
+      title: 'Xoá chuyến?',
+      message: `Xoá chuyến ${formatNgay(dep.date)} của tour "${tour.name}"?`,
+      confirmText: 'Xoá chuyến',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      const dates = (tour.departures || []).map((d) => d.date).filter((d) => d !== dep.date);
+      capNhatTour(await updateTour(tour.id, { dates }));
+      notify.success('Đã xoá chuyến.');
+    } catch (err) {
+      notify.error(errorMessages(err).join('\n'));
+    }
+  };
 
   // Lấy danh sách tour từ Backend khi mở trang
   useEffect(() => {
@@ -99,6 +134,14 @@ const TourManagementPage = () => {
             <option value="domestic">Tour trong nước</option>
             <option value="international">Tour ngoài nước</option>
           </select>
+          <div className="tour-view-toggle" role="group" aria-label="Cách xem">
+            <button type="button" className={view === 'tour' ? 'active' : ''} onClick={() => setView('tour')}>
+              <FiLayers size={14} /> Theo tour
+            </button>
+            <button type="button" className={view === 'chuyen' ? 'active' : ''} onClick={() => setView('chuyen')}>
+              <FiCalendar size={14} /> Theo chuyến
+            </button>
+          </div>
           <Link to="/admin/tours/add" className="btn-add-tour">
             <FiPlus size={16} />
             Thêm
@@ -109,6 +152,7 @@ const TourManagementPage = () => {
         {error && <p style={{ color: 'red' }}>Lỗi: {error}</p>}
 
         {/* Bảng danh sách tour */}
+        {view === 'tour' && (
         <div className="tour-table-wrapper">
           <table className="tour-table">
             <thead>
@@ -141,7 +185,10 @@ const TourManagementPage = () => {
                   </td>
                   <td>{formatCurrency(tour.price)}</td>
                   <td>{tour.duration}</td>
-                  <td>{tour.departure}</td>
+                  <td>
+                    {tour.departure}
+                    <div className="tour-name-sub">{(tour.departures || []).length} chuyến</div>
+                  </td>
                   <td>
                     <span className={`tour-status ${tour.status === 'NGUNG_BAN' ? 'ngung' : 'dang'}`}>
                       {tour.status === 'NGUNG_BAN' ? 'Ngừng bán' : 'Đang bán'}
@@ -156,8 +203,15 @@ const TourManagementPage = () => {
                       Sửa
                     </button>
                     <button
+                      className="btn-add-trip"
+                      onClick={() => setAddModalTour(tour)}
+                    >
+                      <FiCalendar size={14} />
+                      Thêm chuyến
+                    </button>
+                    <button
                       className="btn-staff"
-                      onClick={() => setStaffModalTour(tour)}
+                      onClick={() => moPhanCong(tour)}
                     >
                       <FiUsers size={14} />
                       Phân công &amp; KS
@@ -187,18 +241,96 @@ const TourManagementPage = () => {
           </table>
         </div>
 
+        )}
+
+        {/* Theo chuyến: mỗi ngày khởi hành là 1 dòng riêng */}
+        {view === 'chuyen' && (
+          <label className="trip-show-past">
+            <input type="checkbox" checked={hienChuyenCu} onChange={(e) => setHienChuyenCu(e.target.checked)} />
+            Hiện cả chuyến đã khởi hành
+          </label>
+        )}
+        {view === 'chuyen' && (
+          <div className="tour-table-wrapper">
+            <table className="tour-table trip-table">
+              <thead>
+                <tr>
+                  <th>Tour</th>
+                  <th>Ngày đi – về</th>
+                  <th>Giá</th>
+                  <th>Chỗ đã đặt</th>
+                  <th>Trạng thái</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredTours.flatMap((tour) =>
+                  (tour.departures || []).map((dep) => ({ tour, dep }))
+                )
+                  .filter(({ dep }) => hienChuyenCu || dep.date >= homNay)
+                  .sort((a, b) => a.dep.date.localeCompare(b.dep.date))
+                  .map(({ tour, dep }) => (
+                    <tr key={dep.id}>
+                      <td className="tour-name-cell">
+                        {tour.name}
+                        <div className="tour-name-sub">{tour.destination} · Mã chuyến #{dep.id}</div>
+                      </td>
+                      <td>
+                        {formatNgay(dep.date)} – {formatNgay(dep.end_date)}
+                        {dep.holiday && <span className="trip-holiday">Lễ, Tết</span>}
+                      </td>
+                      <td className="trip-price">{formatCurrency(dep.price)}</td>
+                      <td>
+                        <strong>{dep.seats_booked ?? 0}</strong>/{dep.seats_total ?? 0}
+                        <div className="tour-name-sub">còn {dep.seats_left ?? 0} chỗ</div>
+                      </td>
+                      <td>
+                        {dep.date < homNay ? (
+                          <span className="tour-status ngung">Đã khởi hành</span>
+                        ) : (
+                          <span className={`tour-status ${dep.status === 'MO_BAN' ? 'dang' : 'ngung'}`}>
+                            {dep.status === 'MO_BAN' ? 'Mở bán' : 'Đã đóng'}
+                          </span>
+                        )}
+                      </td>
+                      <td className="tour-actions-cell">
+                        <button className="btn-staff" onClick={() => moPhanCong(tour, dep.id)}>
+                          <FiUsers size={14} />
+                          Phân công &amp; KS
+                        </button>
+                        <button
+                          className="btn-delete-tour"
+                          onClick={() => handleDeleteDeparture(tour, dep)}
+                          disabled={(dep.seats_booked ?? 0) > 0}
+                          title={(dep.seats_booked ?? 0) > 0 ? 'Chuyến đã có khách đặt, không xoá được' : ''}
+                        >
+                          <FiTrash2 size={14} />
+                          Xoá chuyến
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+            {filteredTours.every((t) => !(t.departures || []).length) && !loading && (
+              <p className="tour-name-sub">Chưa có chuyến nào. Bấm &quot;Thêm chuyến&quot; ở chế độ Theo tour.</p>
+            )}
+          </div>
+        )}
+
         <TourDepartureModal
           tour={staffModalTour}
+          onlyDepId={staffModalDepId}
           onClose={() => setStaffModalTour(null)}
-          onTourUpdated={(updated) => {
-            setTours((prev) =>
-              prev.map((t) => (t.id === updated.id ? { ...t, ...updated } : t))
-            );
-            setStaffModalTour((prev) =>
-              prev && prev.id === updated.id ? { ...prev, ...updated } : prev
-            );
-          }}
+          onTourUpdated={capNhatTour}
         />
+        {addModalTour && (
+          <DepartureAddModal
+            tour={addModalTour}
+            onClose={() => setAddModalTour(null)}
+            onTourUpdated={capNhatTour}
+          />
+        )}
       </main>
     </div>
   );

@@ -120,9 +120,11 @@ const DepartureMeetingEditor = ({ tourId, dep, onSaved }) => {
  * TourDepartureModal - Modal quản lý điểm tập trung, phân công nhân viên,
  * và khách sạn lưu trú cho các đợt khởi hành của 1 tour.
  */
-const TourDepartureModal = ({ tour, onClose, onTourUpdated }) => {
+const TourDepartureModal = ({ tour, onClose, onTourUpdated, onlyDepId = null }) => {
   if (!tour) return null;
   const soDem = parseSoDem(tour.duration);
+  // Mở từ chế độ "Theo chuyến": chỉ hiện đúng chuyến được chọn
+  const dsChuyen = (tour.departures || []).filter((d) => onlyDepId == null || d.id === onlyDepId);
 
   return (
     <div className="tour-dep-modal-overlay" onMouseDown={onClose}>
@@ -139,13 +141,13 @@ const TourDepartureModal = ({ tour, onClose, onTourUpdated }) => {
           </button>
         </div>
 
-        {!tour.departures || tour.departures.length === 0 ? (
+        {dsChuyen.length === 0 ? (
           <p className="tour-dep-empty">
             Tour này chưa có lịch khởi hành nào. Hãy bấm &quot;Sửa&quot; để thêm ngày khởi hành trước.
           </p>
         ) : (
           <div className="tour-dep-list">
-            {tour.departures.map((dep) => (
+            {dsChuyen.map((dep) => (
               <div key={dep.id} className="tour-dep-card">
                 <div className="tour-dep-card-title">
                   Ngày khởi hành: {formatNgay(dep.date)}
